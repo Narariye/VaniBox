@@ -1,0 +1,42 @@
+[package]
+name = "project-soundboard"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "project_soundboard_lib"
+# cdylib dihilangkan sementara karena memicu limit 65k export ordinal di GNU ld.exe pada Windows;
+# tambahkan kembali bila menargetkan build mobile (Android/iOS).
+crate-type = ["staticlib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+cpal = "0.15"
+rubato = "0.16"
+symphonia = { version = "0.5", features = ["wav", "mp3", "ogg", "flac", "pcm", "vorbis"] }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+axum = { version = "0.7", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "net"] }
+sha2 = "0.10"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+
+# Sengaja BELUM ditambahkan (tambahkan saat modulnya diimplementasikan,
+# patok versi lewat Cargo.lock dan audit lisensinya — blueprint §10, §16):
+#   axum            -> remote/

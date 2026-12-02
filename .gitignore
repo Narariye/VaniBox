@@ -1,0 +1,16 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.exe
+*.dll
+*.zip
+.DS_Store
+Install-ProjectSoundboard.bat
+Install-ProjectSoundboard.ps1
+project-soundboard-voicechanger-blueprint.md
+project-soundboard/docs/
+project-soundboard/README.md

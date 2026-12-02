@@ -1,0 +1,400 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================================
+   3-Style Semantic Token Architecture:
+   - signal  : Studio Signal Console (default)
+   - glass   : Frosted Aurora Glass
+   - cartoon : Tactile Cartoon Arcade
+   Each style supports both Bright (default :root) and Dark (html.dark).
+   ============================================================================ */
+
+:root,
+html[data-style="signal"] {
+  --app-bg: #F8FAFC;
+  --app-bg-image: none;
+  --app-rail: #FFFFFF;
+  --app-panel: #F1F5F9;
+  --app-tile: #E2E8F0;
+  --app-tile-active: #CBD5E1;
+  --app-border: #CBD5E1;
+  --app-text: #0F172A;
+  --app-muted: #334155;
+  --app-dim: #64748B;
+  --app-accent: #0891B2;
+  --app-accent-fg: #FFFFFF;
+  --app-success: #16A34A;
+  --app-warning: #B45309;
+  --app-danger: #DC2626;
+  --app-danger-fg: #FFFFFF;
+  --app-border-w: 1px;
+  --app-shadow: none;
+  --app-shadow-sm: none;
+  --app-blur: none;
+  --app-radius: 12px;
+  --font-display: "Red Hat Display", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Radio Canada Big", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Fira Code", Consolas, monospace;
+}
+
+html.dark[data-style="signal"],
+html.dark:not([data-style]) {
+  --app-bg: #0B1120;
+  --app-bg-image: none;
+  --app-rail: #070B14;
+  --app-panel: #0F172A;
+  --app-tile: #162032;
+  --app-tile-active: #1E293B;
+  --app-border: #334155;
+  --app-text: #F1F5F9;
+  --app-muted: #94A3B8;
+  --app-dim: #64748B;
+  --app-accent: #22D3EE;
+  --app-accent-fg: #083344;
+  --app-success: #22C55E;
+  --app-warning: #F59E0B;
+  --app-danger: #EF4444;
+  --app-danger-fg: #1C1C1C;
+}
+
+/* --- Style 2: Frosted Aurora Glass (macOS-style vibrant mesh + frosted panes) --- */
+html[data-style="glass"] {
+  --app-bg: #dbeafe;
+  --app-bg-image:
+    radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.65), transparent 46%),
+    radial-gradient(circle at 86% 14%, rgba(168, 85, 247, 0.52), transparent 44%),
+    radial-gradient(circle at 75% 84%, rgba(45, 212, 191, 0.55), transparent 48%),
+    radial-gradient(circle at 22% 85%, rgba(99, 102, 241, 0.45), transparent 45%),
+    linear-gradient(135deg, #e0f2fe 0%, #ede9fe 50%, #ccfbf1 100%);
+  --app-rail: rgba(255, 255, 255, 0.28);
+  --app-panel: rgba(255, 255, 255, 0.24);
+  --app-tile: rgba(255, 255, 255, 0.22);
+  --app-tile-active: rgba(255, 255, 255, 0.45);
+  --app-border: rgba(255, 255, 255, 0.58);
+  --app-text: #0f172a;
+  --app-muted: #1e293b;
+  --app-dim: #334155;
+  --app-accent: #4f46e5;
+  --app-accent-fg: #FFFFFF;
+  --app-success: #059669;
+  --app-warning: #d97706;
+  --app-danger: #e11d48;
+  --app-danger-fg: #FFFFFF;
+  --app-border-w: 1px;
+  --app-shadow: 0 8px 32px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --app-shadow-sm: 0 4px 20px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  --app-blur: blur(18px) saturate(160%);
+  --app-radius: 16px;
+  --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+}
+
+html.dark[data-style="glass"] {
+  --app-bg: #0b1026;
+  --app-bg-image:
+    radial-gradient(circle at 14% 16%, rgba(139, 92, 246, 0.55), transparent 46%),
+    radial-gradient(circle at 86% 18%, rgba(6, 182, 212, 0.50), transparent 45%),
+    radial-gradient(circle at 72% 86%, rgba(16, 185, 129, 0.38), transparent 48%),
+    radial-gradient(circle at 20% 84%, rgba(59, 130, 246, 0.48), transparent 46%),
+    linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #083344 100%);
+  --app-rail: rgba(15, 23, 42, 0.34);
+  --app-panel: rgba(255, 255, 255, 0.08);
+  --app-tile: rgba(255, 255, 255, 0.07);
+  --app-tile-active: rgba(255, 255, 255, 0.18);
+  --app-border: rgba(255, 255, 255, 0.24);
+  --app-text: #FFFFFF;
+  --app-muted: rgba(255, 255, 255, 0.82);
+  --app-dim: rgba(255, 255, 255, 0.65);
+  --app-accent: #22d3ee;
+  --app-accent-fg: #082f49;
+  --app-success: #34d399;
+  --app-warning: #fbbf24;
+  --app-danger: #fb7185;
+  --app-danger-fg: #1f080e;
+  --app-shadow: 0 8px 32px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  --app-shadow-sm: 0 4px 20px rgba(0, 0, 0, 0.20), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* --- Style 3: Tactile Cartoon Arcade --- */
+html[data-style="cartoon"] {
+  --app-bg: #FFF8E7;
+  --app-bg-image: none;
+  --app-rail: #FFFFFF;
+  --app-panel: #FFFFFF;
+  --app-tile: #FFF8E7;
+  --app-tile-active: #FFD23F;
+  --app-border: #1E1B18;
+  --app-text: #1E1B18;
+  --app-muted: #57534E;
+  --app-dim: #57534E;
+  --app-accent: #FFD23F;
+  --app-accent-fg: #1E1B18;
+  --app-success: #6EE7B7;
+  --app-warning: #FFD23F;
+  --app-danger: #FF6B6B;
+  --app-danger-fg: #1E1B18;
+  --app-border-w: 2px;
+  --app-shadow: 4px 4px 0px var(--app-border);
+  --app-shadow-sm: 2px 2px 0px var(--app-border);
+  --app-blur: none;
+  --app-radius: 16px;
+  --font-display: "Fredoka", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Space Mono", Consolas, monospace;
+}
+
+html.dark[data-style="cartoon"] {
+  --app-bg: #141210;
+  --app-rail: #211E1B;
+  --app-panel: #211E1B;
+  --app-tile: #2A2521;
+  --app-tile-active: #FFD23F;
+  --app-border: #FFF8E7;
+  --app-text: #FFF8E7;
+  --app-muted: #D6CFC7;
+  --app-dim: #D6CFC7;
+  --app-accent: #FFD23F;
+  --app-accent-fg: #1E1B18;
+}
+
+@layer base {
+  body {
+    margin: 0;
+    background-color: var(--app-bg);
+    background-image: var(--app-bg-image);
+    background-attachment: fixed;
+    color: var(--app-text);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 150ms ease-out, color 150ms ease-out;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+    height: 20px;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--app-border);
+    transition: background-color 150ms ease-out;
+  }
+
+  html[data-style="cartoon"] input[type="range"]::-webkit-slider-runnable-track {
+    height: 8px;
+    border: 1.5px solid var(--app-border);
+    background: var(--app-panel);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -5px;
+    border-radius: 9999px;
+    background: var(--app-accent);
+    border: 2px solid var(--app-panel);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease-out;
+  }
+
+  html[data-style="cartoon"] input[type="range"]::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+    margin-top: -6.5px;
+    border: 2px solid var(--app-border);
+    box-shadow: 1px 1px 0 var(--app-border);
+  }
+
+  input[type="range"]:hover::-webkit-slider-thumb {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.22);
+  }
+
+  input[type="range"]:active::-webkit-slider-thumb {
+    transform: scale(1.22);
+    box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.32);
+  }
+}
+
+.ui-surface {
+  background-color: var(--app-panel);
+  border: var(--app-border-w) solid var(--app-border);
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+  backdrop-filter: var(--app-blur);
+  -webkit-backdrop-filter: var(--app-blur);
+}
+
+.ui-rail {
+  background-color: var(--app-rail);
+  border: var(--app-border-w) solid var(--app-border);
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+  backdrop-filter: var(--app-blur);
+  -webkit-backdrop-filter: var(--app-blur);
+}
+
+.ui-card {
+  background-color: var(--app-tile);
+  border: var(--app-border-w) solid var(--app-border);
+  border-radius: calc(var(--app-radius) - 4px);
+  box-shadow: var(--app-shadow-sm);
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease-out;
+}
+
+html.dark select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.ui-btn {
+  position: relative;
+  overflow: hidden;
+  border: var(--app-border-w) solid var(--app-border);
+  border-radius: calc(var(--app-radius) - 4px);
+  box-shadow: var(--app-shadow-sm);
+  transition:
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 100ms ease-out,
+    border-color 120ms ease-out,
+    background-color 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+
+.ui-btn-primary {
+  background-color: var(--app-accent);
+  color: var(--app-accent-fg);
+  border-color: var(--app-border);
+}
+
+/* Per-style tactile hover & press motion (GPU-composited transform/opacity) */
+html[data-style="signal"] .ui-btn:not(:disabled):hover {
+  border-color: var(--app-accent);
+  transform: translateY(-1px);
+}
+html[data-style="signal"] .ui-btn:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+html[data-style="glass"] .ui-btn:not(:disabled):hover {
+  transform: translateY(-1px);
+  border-color: var(--app-accent);
+}
+html[data-style="glass"] .ui-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+html[data-style="cartoon"] .ui-btn:not(:disabled):hover {
+  transform: translate(-1px, -2px);
+  transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+html[data-style="cartoon"] .ui-btn:not(:disabled):active {
+  transform: translate(2px, 3px);
+  box-shadow: 0 0 0 var(--app-border);
+}
+
+/* Token aliases for shared component/page classes */
+:root {
+  --surface-2: var(--app-tile);
+  --border: var(--app-border);
+  --text: var(--app-text);
+  --text-muted: var(--app-muted);
+  --accent: var(--app-accent);
+  --danger: var(--app-danger);
+  --success: var(--app-success);
+  --warning: var(--app-warning);
+  --radius-sm: calc(var(--app-radius) - 6px);
+  --radius-md: calc(var(--app-radius) - 2px);
+}
+
+/* Zero-idle-cost cursor/touch ripple */
+.ps-ripple-dot {
+  position: fixed;
+  width: 36px;
+  height: 36px;
+  margin-left: -18px;
+  margin-top: -18px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 9999;
+  border: 2px solid var(--app-accent);
+  background: radial-gradient(circle, var(--app-accent) 0%, transparent 70%);
+  opacity: 0.55;
+  transform: scale(0.2);
+  animation: ps-ripple 400ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes ps-ripple {
+  0% {
+    transform: scale(0.2);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.ps-step-enter {
+  animation: ps-step-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ps-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.ps-flow-line {
+  animation: ps-flow-dash 0.9s linear infinite;
+}
+
+@keyframes ps-flow-dash {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn,
+  .ui-card,
+  .ps-ripple-dot,
+  .ps-step-enter,
+  .ps-flow-line {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.ui-input {
+  background-color: var(--app-tile);
+  color: var(--app-text);
+  border: var(--app-border-w) solid var(--app-border);
+  border-radius: calc(var(--app-radius) - 4px);
+}
+
+.ui-input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--app-accent);
+}
+
+/* Cartoon Arcade pastel pad accents */
+html[data-style="cartoon"] .toon-pad-0 { background-color: #FFD23F; color: #1E1B18; }
+html[data-style="cartoon"] .toon-pad-1 { background-color: #7DD3FC; color: #1E1B18; }
+html[data-style="cartoon"] .toon-pad-2 { background-color: #6EE7B7; color: #1E1B18; }
+html[data-style="cartoon"] .toon-pad-3 { background-color: #DDD6FE; color: #1E1B18; }
+html[data-style="cartoon"] .toon-pad-4 { background-color: #FF6B6B; color: #1E1B18; }
