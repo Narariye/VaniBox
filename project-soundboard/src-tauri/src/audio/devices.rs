@@ -129,3 +129,24 @@ pub(crate) fn find_output_device(id_or_name: &str) -> Result<cpal::Device, AppEr
         "output device tidak ditemukan: {id_or_name}"
     )))
 }
+
+pub(crate) fn find_default_physical_output_device() -> Option<cpal::Device> {
+    let host = cpal::default_host();
+    if let Some(def) = host.default_output_device() {
+        if let Ok(name) = def.name() {
+            if !is_virtual_cable_name(&name) {
+                return Some(def);
+            }
+        }
+    }
+    if let Ok(devs) = host.output_devices() {
+        for dev in devs {
+            if let Ok(name) = dev.name() {
+                if !is_virtual_cable_name(&name) {
+                    return Some(dev);
+                }
+            }
+        }
+    }
+    None
+}

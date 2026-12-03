@@ -302,6 +302,66 @@ pub fn remove_from_board(
     Ok(())
 }
 
+pub const QUICK_DECK_SIZE: usize = 10;
+const QUICK_DECK_SETTING_KEY: &str = "quick_deck_slots";
+
+fn normalize_quick_deck(slots: &[Option<String>]) -> Vec<Option<String>> {
+    let mut normalized: Vec<Option<String>> = slots
+        .iter()
+        .take(QUICK_DECK_SIZE)
+        .map(|s| {
+            s.as_deref()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(ToString::to_string)
+        })
+        .collect();
+    while normalized.len() < QUICK_DECK_SIZE {
+        normalized.push(None);
+    }
+    normalized
+}
+
+pub fn get_quick_deck(conn: &Connection) -> Result<Vec<Option<String>>, AppError> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            params![QUICK_DECK_SETTING_KEY],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let parsed: Vec<Option<String>> = raw
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    let mut normalized = normalize_quick_deck(&parsed);
+    for slot in &mut normalized {
+        if let Some(id) = slot.as_ref() {
+            let exists: Option<String> = conn
+                .query_row("SELECT id FROM sounds WHERE id = ?1", params![id], |r| r.get(0))
+                .optional()?;
+            if exists.is_none() {
+                *slot = None;
+            }
+        }
+    }
+    Ok(normalized)
+}
+
+pub fn set_quick_deck(
+    conn: &Connection,
+    slots: &[Option<String>],
+) -> Result<Vec<Option<String>>, AppError> {
+    let normalized = normalize_quick_deck(slots);
+    let json = serde_json::to_string(&normalized)
+        .map_err(|e| AppError::Internal(format!("gagal serialisasi quick deck: {e}")))?;
+    conn.execute(
+        "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![QUICK_DECK_SETTING_KEY, json],
+    )?;
+    Ok(normalized)
+}
+
 pub fn reorder_in_board(
     conn: &mut Connection,
     board_id: &str,
@@ -365,5 +425,25 @@ mod tests {
         let reordered = list_for_board(&conn, &b.id, None).unwrap();
         assert_eq!(reordered[0].id, "s2");
         assert_eq!(reordered[1].id, "s1");
+    }
+
+    #[test]
+    fn quick_deck_defaults_and_roundtrip() {
+        let mut conn = db::open_in_memory();
+        let initial = get_quick_deck(&conn).unwrap();
+        assert_eq!(initial.len(), QUICK_DECK_SIZE);
+        assert!(initial.iter().all(|s| s.is_none()));
+
+        let b = boards::create(&conn, "Main").unwrap();
+        insert_and_link(&mut conn, &b.id, &sample_sound("s1", "Bruh")).unwrap();
+
+        let saved = set_quick_deck(&conn, &[Some("s1".into()), None, Some("missing".into())]).unwrap();
+        assert_eq!(saved.len(), QUICK_DECK_SIZE);
+        assert_eq!(saved[0].as_deref(), Some("s1"));
+
+        let loaded = get_quick_deck(&conn).unwrap();
+        assert_eq!(loaded.len(), QUICK_DECK_SIZE);
+        assert_eq!(loaded[0].as_deref(), Some("s1"));
+        assert!(loaded[2].is_none());
     }
 }

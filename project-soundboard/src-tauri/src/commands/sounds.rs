@@ -261,3 +261,48 @@ pub fn sounds_link_to_board(
         .map_err(|_| AppError::Internal("lock db rusak".into()))?;
     sounds::link_to_board(&db, &board_id, &sound_id)
 }
+
+#[tauri::command]
+pub fn sounds_playing_ids(state: State<'_, AppState>) -> Result<Vec<String>, AppError> {
+    let mut ids = Vec::new();
+    if let Ok(eng_guard) = state.audio_engine.lock() {
+        if let Some((_, handle)) = eng_guard.as_ref() {
+            for id in handle.active_sound_ids() {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+    }
+    if let Ok(guard) = state.soundboard_player.lock() {
+        if let Some(player) = guard.as_ref() {
+            for id in player.active_sound_ids() {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+    }
+    Ok(ids)
+}
+
+#[tauri::command]
+pub fn quick_deck_get(state: State<'_, AppState>) -> Result<Vec<Option<String>>, AppError> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Internal("lock db rusak".into()))?;
+    sounds::get_quick_deck(&db)
+}
+
+#[tauri::command]
+pub fn quick_deck_set(
+    state: State<'_, AppState>,
+    slots: Vec<Option<String>>,
+) -> Result<Vec<Option<String>>, AppError> {
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::Internal("lock db rusak".into()))?;
+    sounds::set_quick_deck(&db, &slots)
+}

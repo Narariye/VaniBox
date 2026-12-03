@@ -26,7 +26,7 @@ impl Default for RoutingState {
         Self {
             voice_to_virtual_mic: true,
             monitor_voice: false,
-            soundboard_to_virtual_mic: false,
+            soundboard_to_virtual_mic: true,
             monitor_soundboard: true,
             panic_mute: false,
         }

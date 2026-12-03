@@ -89,6 +89,37 @@ export interface DiagnosticsReport {
 
 export type PlaybackMode = "one_shot" | "loop" | "toggle" | "hold";
 
+export interface VoiceTestStats {
+  device: string;
+  sample_rate: number;
+  channels: number;
+  channel_used: string;
+  seconds: number;
+  raw_peak: number;
+  processed_peak: number;
+  played_on: string | null;
+  verdict: string;
+}
+
+export interface MicScanResult {
+  id: string;
+  name: string;
+  is_default: boolean;
+  sample_rate: number;
+  channels: number;
+  peak: number;
+  error: string | null;
+}
+
+export interface MicProbeResult {
+  label: string;
+  channels: number;
+  sample_rate: number;
+  format: string;
+  peak: number;
+  error: string | null;
+}
+
 export interface AudioMetrics {
   running: boolean;
   sample_rate_hz: number;

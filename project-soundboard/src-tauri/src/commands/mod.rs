@@ -10,3 +10,4 @@ pub mod remote;
 pub mod routing;
 pub mod sounds;
 pub mod voice;
+pub mod voice_test;

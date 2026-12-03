@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icons } from "../../components/Icons";
 import { api, errorMessage } from "../../lib/api";
-import type { PlaybackMode, SoundItem } from "../../types";
+import { formatKeyEvent } from "../../lib/shortcut";
+import { useThemeStore } from "../../lib/theme";
+import type { HotkeyBinding, PlaybackMode, SoundItem } from "../../types";
 import { useBoards } from "./store";
 
 function formatDuration(ms: number): string {
@@ -12,6 +14,8 @@ function formatDuration(ms: number): string {
 }
 
 export function SoundboardsPage() {
+  const { style } = useThemeStore();
+  const isCartoon = style === "cartoon";
   const { boards, error: boardError, load: loadBoards, add: addBoard, remove: removeBoard } = useBoards();
   const [boardName, setBoardName] = useState("");
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
@@ -21,6 +25,11 @@ export function SoundboardsPage() {
   const [masterVol, setMasterVol] = useState(1.0);
   const [playMode, setPlayMode] = useState<PlaybackMode>("one_shot");
   const [playingIds, setPlayingIds] = useState<Record<string, boolean>>({});
+  const [librarySounds, setLibrarySounds] = useState<SoundItem[]>([]);
+  const [quickSlots, setQuickSlots] = useState<(string | null)[]>(Array(10).fill(null));
+  const [hotkeys, setHotkeys] = useState<HotkeyBinding[]>([]);
+  const [capturingSlot, setCapturingSlot] = useState<number | null>(null);
+  const [deckOpen, setDeckOpen] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -52,6 +61,178 @@ export function SoundboardsPage() {
     void loadSounds();
   }, [loadSounds]);
 
+  const loadDeckState = useCallback(async () => {
+    try {
+      const [lib, slots, hk] = await Promise.all([
+        api.sounds.listLibrary(),
+        api.sounds.getQuickDeck(),
+        api.hotkeys.list(),
+      ]);
+      setLibrarySounds(lib);
+      setQuickSlots(slots);
+      setHotkeys(hk);
+    } catch (e) {
+      setStatusMsg(errorMessage(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDeckState();
+  }, [loadDeckState]);
+
+  // Sinkronkan status playing dari mixer backend tiap 200 ms agar tombol otomatis
+  // kembali ke ikon Play segera setelah audio selesai tanpa perlu klik Stop.
+  useEffect(() => {
+    let alive = true;
+    const syncPlaying = () => {
+      void api.sounds
+        .playingIds()
+        .then((ids) => {
+          if (!alive) return;
+          setPlayingIds((prev) => {
+            const prevKeys = Object.keys(prev).filter((k) => prev[k]);
+            if (prevKeys.length === ids.length && ids.every((id) => prev[id])) {
+              return prev;
+            }
+            const next: Record<string, boolean> = {};
+            for (const id of ids) next[id] = true;
+            return next;
+          });
+        })
+        .catch(() => {});
+    };
+    syncPlaying();
+    const timer = window.setInterval(syncPlaying, 200);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  // Tangkap tombol keyboard saat user sedang me-record shortcut untuk salah satu slot Quick Deck.
+  useEffect(() => {
+    if (capturingSlot === null) {
+      delete document.body.dataset.capturingHotkey;
+      return;
+    }
+    document.body.dataset.capturingHotkey = "1";
+    const slotIdx = capturingSlot;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setCapturingSlot(null);
+        return;
+      }
+      const combo = formatKeyEvent(e);
+      if (!combo) return;
+      setCapturingSlot(null);
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      void api.hotkeys
+        .register(`slot:${slotIdx}`, combo, "press")
+        .then(async () => {
+          setHotkeys(await api.hotkeys.list());
+          window.dispatchEvent(new Event("vanibox-hotkeys-changed"));
+          setStatusMsg(`Quick Slot #${slotIdx + 1} bound to ${combo}.`);
+        })
+        .catch((err) => setStatusMsg(errorMessage(err)));
+    };
+    const onBlur = () => setCapturingSlot(null);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      delete document.body.dataset.capturingHotkey;
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [capturingSlot]);
+
+  const soundById = useMemo(() => {
+    const map = new Map<string, SoundItem>();
+    for (const s of librarySounds) map.set(s.id, s);
+    for (const s of sounds) map.set(s.id, s);
+    return map;
+  }, [librarySounds, sounds]);
+
+  const slotHotkeys = useMemo(() => {
+    const map: Record<number, string> = {};
+    for (const b of hotkeys) {
+      if (b.enabled && b.action_id.startsWith("slot:")) {
+        const idx = Number.parseInt(b.action_id.slice(5), 10);
+        if (Number.isFinite(idx) && idx >= 0 && idx < 10) {
+          map[idx] = b.shortcut;
+        }
+      }
+    }
+    return map;
+  }, [hotkeys]);
+
+  const soundSlotInfo = useMemo(() => {
+    const map = new Map<string, { slotIdx: number; shortcut?: string }>();
+    quickSlots.forEach((sid, idx) => {
+      if (sid && !map.has(sid)) {
+        map.set(sid, { slotIdx: idx, shortcut: slotHotkeys[idx] });
+      }
+    });
+    return map;
+  }, [quickSlots, slotHotkeys]);
+
+  const triggerPlaySound = (soundId: string) => {
+    const currentlyPlaying = !!playingIds[soundId];
+    if (playMode === "loop" && currentlyPlaying) {
+      setPlayingIds((p) => ({ ...p, [soundId]: false }));
+      void api.sounds.stop(soundId);
+      return;
+    }
+    if (playMode === "toggle" && currentlyPlaying) {
+      setPlayingIds((p) => ({ ...p, [soundId]: false }));
+    } else {
+      setPlayingIds((p) => ({ ...p, [soundId]: true }));
+    }
+    void api.sounds.play(soundId, playMode).catch((e) => setStatusMsg(errorMessage(e)));
+  };
+
+  const updateQuickSlot = async (idx: number, soundId: string | null) => {
+    const next = [...quickSlots];
+    while (next.length < 10) next.push(null);
+    next[idx] = soundId;
+    setQuickSlots(next);
+    try {
+      const saved = await api.sounds.setQuickDeck(next);
+      setQuickSlots(saved);
+    } catch (e) {
+      setStatusMsg(errorMessage(e));
+    }
+  };
+
+  const pinToFirstEmptySlot = async (sound: SoundItem) => {
+    const existing = quickSlots.indexOf(sound.id);
+    if (existing >= 0) {
+      setStatusMsg(`"${sound.name}" is already in Quick Slot #${existing + 1}.`);
+      return;
+    }
+    const emptyIdx = quickSlots.findIndex((s) => !s);
+    if (emptyIdx < 0) {
+      setStatusMsg("Quick Deck is full (10/10 slots). Remove one slot first.");
+      return;
+    }
+    await updateQuickSlot(emptyIdx, sound.id);
+    setDeckOpen(true);
+    setStatusMsg(`Pinned "${sound.name}" to Quick Slot #${emptyIdx + 1}.`);
+  };
+
+  const clearSlotHotkey = async (idx: number) => {
+    try {
+      await api.hotkeys.unregister(`slot:${idx}`);
+      setHotkeys(await api.hotkeys.list());
+      window.dispatchEvent(new Event("vanibox-hotkeys-changed"));
+    } catch (e) {
+      setStatusMsg(errorMessage(e));
+    }
+  };
+
   const handleImport = async () => {
     if (!selectedBoardId) return;
     let paths = importPath
@@ -79,7 +260,7 @@ export function SoundboardsPage() {
           : `Imported ${okCount} sound(s).`,
       );
       setImportPath("");
-      await loadSounds();
+      await Promise.all([loadSounds(), loadDeckState()]);
     } catch (e) {
       setStatusMsg(errorMessage(e));
     }
@@ -233,6 +414,171 @@ export function SoundboardsPage() {
         </div>
       </section>
 
+      {/* Quick Deck Container (10 Customizable Shortcut Slots) */}
+      <section className="ui-card p-4 flex flex-col gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Icons.Keyboard className="w-4 h-4 text-app-accent shrink-0" />
+              <h2 className="font-display font-bold text-sm">Quick Deck</h2>
+              <span
+                className="px-2 py-0.5 rounded-full font-mono text-[11px] font-bold"
+                style={{ backgroundColor: "var(--app-accent)", color: "var(--app-accent-fg)" }}
+              >
+                {quickSlots.filter(Boolean).length}/10 Slots
+              </span>
+            </div>
+            <p className="text-xs text-app-dim mt-0.5">
+              Pin favorite sounds &amp; click <kbd className="font-mono font-semibold">+ Key</kbd> to set a global shortcut
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDeckOpen((v) => !v)}
+            className="ui-btn ui-card px-3 py-1 text-xs font-semibold shrink-0"
+          >
+            {deckOpen ? "Collapse" : "Expand"}
+          </button>
+        </div>
+
+        {deckOpen && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {Array.from({ length: 10 }, (_, idx) => {
+              const sid = quickSlots[idx] ?? null;
+              const sound = sid ? soundById.get(sid) : undefined;
+              const shortcut = slotHotkeys[idx];
+              const isCapturing = capturingSlot === idx;
+              const isPlaying = !!(sound && playingIds[sound.id]);
+
+              const keyStyle = isCapturing
+                ? {
+                    backgroundColor: "var(--app-warning)",
+                    color: "#1E1B18",
+                    borderColor: "var(--app-border)",
+                  }
+                : shortcut
+                  ? isCartoon && sound
+                    ? {
+                        backgroundColor: "#1E1B18",
+                        color: "#FFF8E7",
+                        borderColor: "#1E1B18",
+                      }
+                    : {
+                        backgroundColor: "var(--app-accent)",
+                        color: "var(--app-accent-fg)",
+                        borderColor: "transparent",
+                      }
+                  : {
+                      backgroundColor: "transparent",
+                      color: "inherit",
+                      borderColor: "currentColor",
+                      opacity: 0.72,
+                      borderStyle: "dashed" as const,
+                    };
+
+              return (
+                <div
+                  key={idx}
+                  className={
+                    sound
+                      ? `ui-card p-3 flex flex-col justify-between gap-2.5 min-h-[88px] toon-pad-${idx % 5}`
+                      : "rounded-xl p-3 flex flex-col justify-between gap-2.5 min-h-[88px] border border-dashed transition-colors"
+                  }
+                  style={
+                    sound
+                      ? isPlaying
+                        ? {
+                            borderColor: isCartoon ? "#1E1B18" : "var(--app-accent)",
+                            boxShadow: isCartoon
+                              ? "0 0 0 3px var(--app-accent)"
+                              : "0 0 0 2px var(--app-accent)",
+                          }
+                        : undefined
+                      : {
+                          backgroundColor: "var(--app-panel)",
+                          borderColor: isCapturing ? "var(--app-warning)" : "var(--app-border)",
+                        }
+                  }
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="font-mono text-[11px] font-bold opacity-75">
+                      #{idx + 1}
+                    </span>
+
+                    <div className="flex items-center gap-1 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setCapturingSlot(isCapturing ? null : idx)}
+                        className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold truncate transition-transform hover:scale-105 active:scale-95 border"
+                        style={keyStyle}
+                        title={
+                          isCapturing
+                            ? "Press any key combo (Esc to cancel)"
+                            : "Click to assign global keyboard shortcut"
+                        }
+                      >
+                        {isCapturing ? "Press key..." : shortcut || "+ Key"}
+                      </button>
+                      {shortcut && !isCapturing && (
+                        <button
+                          type="button"
+                          onClick={() => void clearSlotHotkey(idx)}
+                          className="text-[11px] opacity-70 hover:opacity-100 px-0.5"
+                          title="Clear shortcut"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {sound ? (
+                    <div className="flex items-center justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => triggerPlaySound(sound.id)}
+                        className="flex-1 min-w-0 flex items-center gap-1.5 text-left hover:opacity-85"
+                        title={`Play ${sound.name}`}
+                      >
+                        {isPlaying ? (
+                          <Icons.Pause className="w-4 h-4 shrink-0" />
+                        ) : (
+                          <Icons.Play className="w-4 h-4 shrink-0" />
+                        )}
+                        <span className="text-xs font-bold truncate">{sound.name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void updateQuickSlot(idx, null)}
+                        className="text-xs opacity-65 hover:opacity-100 px-1 shrink-0"
+                        title="Empty this slot"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) void updateQuickSlot(idx, e.target.value);
+                      }}
+                      className="w-full bg-transparent text-xs font-semibold cursor-pointer outline-none truncate py-0.5 text-app-muted"
+                    >
+                      <option value="">+ Assign sound...</option>
+                      {librarySounds.map((libItem) => (
+                        <option key={libItem.id} value={libItem.id}>
+                          {libItem.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* Search & Import Bar */}
       {selectedBoardId && (
         <section className="flex flex-wrap items-center justify-between gap-3">
@@ -272,6 +618,7 @@ export function SoundboardsPage() {
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
           {sounds.map((s, idx) => {
             const isPlaying = !!playingIds[s.id];
+            const deckInfo = soundSlotInfo.get(s.id);
             return (
               <div
                 key={s.id}
@@ -285,10 +632,7 @@ export function SoundboardsPage() {
                 <div className="flex items-start justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setPlayingIds((p) => ({ ...p, [s.id]: true }));
-                      void api.sounds.play(s.id, playMode);
-                    }}
+                    onClick={() => triggerPlaySound(s.id)}
                     className="inline-flex items-center gap-1.5 text-left font-bold text-sm hover:opacity-80"
                   >
                     {isPlaying ? (
@@ -299,6 +643,29 @@ export function SoundboardsPage() {
                   </button>
 
                   <div className="flex items-center gap-1">
+                    {deckInfo ? (
+                      <span
+                        className="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold"
+                        style={
+                          isCartoon
+                            ? { backgroundColor: "#1E1B18", color: "#FFF8E7" }
+                            : { backgroundColor: "var(--app-accent)", color: "var(--app-accent-fg)" }
+                        }
+                        title={`In Quick Slot #${deckInfo.slotIdx + 1}`}
+                      >
+                        #{deckInfo.slotIdx + 1}
+                        {deckInfo.shortcut ? ` · ${deckInfo.shortcut}` : ""}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void pinToFirstEmptySlot(s)}
+                        className="px-1.5 py-0.5 text-[11px] font-semibold opacity-75 hover:opacity-100"
+                        title="Pin to Quick Deck"
+                      >
+                        + Deck
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleMove(idx, -1)}
@@ -331,7 +698,9 @@ export function SoundboardsPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        void api.sounds.delete(selectedBoardId, s.id).then(loadSounds);
+                        void api.sounds.delete(selectedBoardId, s.id).then(async () => {
+                          await Promise.all([loadSounds(), loadDeckState()]);
+                        });
                       }}
                       className="px-1.5 py-0.5 text-xs opacity-70 hover:opacity-100"
                       title="Remove from board"

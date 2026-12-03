@@ -3,6 +3,8 @@
 A **local-first** (100% offline) low-latency Soundboard & Voice Changer built with **Rust + Tauri + WebView2** and a **WASAPI 48 kHz float32** audio engine.
 *(Named **VaniBox** after the Sanskrit word **Vāṇī / वाणी**, meaning voice, speech, or sound.)*
 
+🎬 **[Watch VaniBox Vertical Promo (20s)](./VaniBox-Vertical-Ad.mp4)**
+
 ---
 
 ## 1. Files in This Folder
@@ -54,7 +56,8 @@ Because Discord, Roblox, and OBS read microphones from a **Windows kernel audio 
 - **Theme Wheel (Left Sidebar):** Hover to preview, click to **PIN** open, and **scroll your mouse wheel** to switch styles (**Studio Signal**, **Frosted Aurora Glass**, **Tactile Cartoon Arcade**) and **Dark / Bright** modes.
 - **Setup Tutorial:** Reopen anytime from the **Tutorial** button in the top bar or **Setup Tutorial** in the left sidebar.
 - **Emergency Controls (Top Bar):** **Stop All Sounds (`F12`)** and **Panic Mute Virtual Mic**.
-- **Voice Studio:** Includes **Natural**, **Female**, **Male**, **Deep**, **High**, **Robot**, **Radio**, **Monster**, and **Chipmunk** presets, custom preset saving, and **Reset to Default**.
+- **Quick Deck (10 Slots):** Pin favorite soundboard clips with global hotkeys (`WH_KEYBOARD_LL` + NumPad support) and automatic one-shot clear when playback finishes.
+- **Voice Studio:** **WASAPI RAW** microphone capture with **Natural**, **Female**, **Male**, **Deep**, **High**, **Robot**, **Radio**, **Monster**, and **Chipmunk** presets, custom preset saving, and **Reset to Default**.
 - **Mobile Remote:** Enable in **Remote** and scan the QR code from your phone on the same Wi-Fi network.
 
 ---
@@ -65,7 +68,7 @@ Because Discord, Roblox, and OBS read microphones from a **Windows kernel audio 
    ```powershell
    npm --prefix project-soundboard/apps/desktop-ui run build
    ```
-2. **Run Rust Unit Tests (`29` tests):**
+2. **Run Rust Unit Tests (`35` tests):**
    Ensure **WinLibs 64-bit (`mingw64\bin`)** is ahead of any 32-bit MinGW (`C:\MinGW\bin`) in `PATH`:
    ```powershell
    cargo +stable-x86_64-pc-windows-gnu test --manifest-path project-soundboard/src-tauri/Cargo.toml

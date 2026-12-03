@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Icons } from "../../components/Icons";
 import { ToggleSwitch } from "../../components/ToggleSwitch";
 import { api, errorMessage } from "../../lib/api";
-import type { AudioMetrics, DeviceInfo, Effect, VoicePreset } from "../../types";
+import type { AudioMetrics, DeviceInfo, Effect, MicProbeResult, MicScanResult, VoicePreset, VoiceTestStats } from "../../types";
 
 const DEFAULT_EFFECTS: Effect[] = [
   { type: "noise_gate", enabled: true, threshold_db: -50 },
@@ -36,6 +36,12 @@ export function VoiceStudioPage() {
   const [recordingTest, setRecordingTest] = useState(false);
   const [testAudioUrl, setTestAudioUrl] = useState<string | null>(null);
   const [testInfo, setTestInfo] = useState<string | null>(null);
+  const [testStats, setTestStats] = useState<VoiceTestStats | null>(null);
+  const [testOutId, setTestOutId] = useState("");
+  const [scan, setScan] = useState<MicScanResult[] | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [probe, setProbe] = useState<MicProbeResult[] | null>(null);
+  const [probing, setProbing] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -62,6 +68,11 @@ export function VoiceStudioPage() {
       if (defIn) setInputId(defIn.id);
       const vCable = outs.find((d) => d.is_virtual_cable) ?? outs.find((d) => d.is_default) ?? outs[0];
       if (vCable) setVirtualOutId(vCable.id);
+      const playOut =
+        outs.find((d) => d.is_default && !d.is_virtual_cable) ??
+        outs.find((d) => !d.is_virtual_cable) ??
+        outs[0];
+      if (playOut) setTestOutId(playOut.id);
 
       if (pList.length > 0 && !activePresetId) {
         const first = pList[0];
@@ -207,7 +218,7 @@ export function VoiceStudioPage() {
                 onChange={(e) => setMonitorOutId(e.target.value)}
                 className="ui-input px-3 py-2 text-xs font-semibold"
               >
-                <option value="">(Disabled)</option>
+                <option value="">(Auto: Default Speaker/Headphone)</option>
                 {outputs.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
@@ -346,21 +357,38 @@ export function VoiceStudioPage() {
               Voice Changer Test (Record &amp; Playback)
             </h2>
             <p className="text-xs text-app-dim mt-0.5">
-              Record a short sample from your mic, then listen to it processed through the active preset &amp; DSP sliders.
+              Rekam sampel dari mic, lalu dengarkan hasil proses preset &amp; DSP. Pemutaran dilakukan langsung oleh
+              aplikasi ke perangkat output yang kamu pilih di bawah.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <label className="text-xs text-app-dim flex items-center gap-1.5">
+              Putar ke
+              <select
+                value={testOutId}
+                onChange={(e) => setTestOutId(e.target.value)}
+                className="ui-input text-xs py-1.5 px-2 max-w-[220px]"
+              >
+                {outputs.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} {d.is_default ? "(Default)" : ""} {d.is_virtual_cable ? "[Virtual]" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+
             {!recordingTest ? (
               <button
                 type="button"
                 onClick={() => {
-                  setTestInfo("Starting microphone...");
+                  setTestStats(null);
+                  setTestInfo("Membuka mikrofon...");
                   void api.voice
                     .testStart(inputId)
                     .then(() => {
                       setRecordingTest(true);
-                      setTestInfo("Recording... Speak into your mic, then click Stop & Preview.");
+                      setTestInfo("Merekam... bicara ke mic, lalu klik Stop & Preview.");
                     })
                     .catch((e) => setTestInfo(`Error: ${errorMessage(e)}`));
                 }}
@@ -374,33 +402,15 @@ export function VoiceStudioPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setTestInfo("Processing...");
+                  setTestInfo("Memproses...");
                   void api.voice
                     .testStop()
-                    .then((buf) => {
+                    .then((stats) => {
                       setRecordingTest(false);
-                      if (!(buf instanceof ArrayBuffer) || buf.byteLength <= 44) {
-                        setTestInfo("No audio data returned. Check Microphone Input selection above.");
-                        return;
-                      }
-                      const view = new DataView(buf);
-                      const sr = view.getUint32(24, true) || 48000;
-                      const samples = (buf.byteLength - 44) / 2;
-                      const secs = samples / sr;
-                      let maxAbs = 0;
-                      for (let off = 44; off + 1 < buf.byteLength; off += 2) {
-                        const v = Math.abs(view.getInt16(off, true)) / 32768;
-                        if (v > maxAbs) maxAbs = v;
-                      }
-                      const peakPct = Math.round(maxAbs * 100);
-                      const blob = new Blob([buf], { type: "audio/wav" });
-                      const url = URL.createObjectURL(blob);
-                      setTestAudioUrl(url);
-                      setTestInfo(
-                        peakPct < 1
-                          ? `Recorded ${secs.toFixed(1)}s, but signal is 0% (silent). Try switching Microphone Input above (e.g. Microphone Array).`
-                          : `Recorded ${secs.toFixed(1)}s · Peak ${peakPct}%. Playing result...`,
-                      );
+                      setTestStats(stats);
+                      setTestInfo(null);
+                      // Putar otomatis ke device pilihan.
+                      return api.voice.testPlay(testOutId || null).then(setTestStats);
                     })
                     .catch((e) => {
                       setRecordingTest(false);
@@ -415,8 +425,79 @@ export function VoiceStudioPage() {
               </button>
             )}
 
-            {testAudioUrl && !recordingTest && (
+            {!recordingTest && (
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={() => {
+                  setScanning(true);
+                  setScan(null);
+                  setTestInfo("Scan berjalan 2 detik: BICARA / tepuk tangan dekat mic sekarang...");
+                  void api.voice
+                    .testScan(2)
+                    .then((r) => {
+                      setScan(r);
+                      setTestInfo(null);
+                    })
+                    .catch((e) => setTestInfo(`Error: ${errorMessage(e)}`))
+                    .finally(() => setScanning(false));
+                }}
+                className="ui-btn ui-card px-3 py-2 text-xs font-semibold"
+                title="Rekam semua input device bersamaan dan tampilkan peak masing-masing"
+              >
+                {scanning ? "Scanning..." : "Scan semua mic"}
+              </button>
+            )}
+
+            {!recordingTest && (
+              <button
+                type="button"
+                disabled={probing}
+                onClick={() => {
+                  setProbing(true);
+                  setProbe(null);
+                  setTestInfo("Probe berjalan ~10 detik: BICARA TERUS ('aaaaa') dekat mic sampai selesai...");
+                  void api.voice
+                    .testProbe(inputId)
+                    .then((r) => {
+                      setProbe(r);
+                      setTestInfo(null);
+                    })
+                    .catch((e) => setTestInfo(`Error: ${errorMessage(e)}`))
+                    .finally(() => setProbing(false));
+                }}
+                className="ui-btn ui-card px-3 py-2 text-xs font-semibold"
+                title="Coba beberapa konfigurasi stream pada mic yang dipilih"
+              >
+                {probing ? "Probing..." : "Probe konfigurasi"}
+              </button>
+            )}
+
+            {testStats && !recordingTest && (
               <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void api.voice
+                      .testPlay(testOutId || null)
+                      .then((st) => {
+                        setTestStats(st);
+                        setTestInfo(null);
+                      })
+                      .catch((e) => setTestInfo(`Error: ${errorMessage(e)}`));
+                  }}
+                  className="ui-btn ui-card px-3 py-2 text-xs font-semibold"
+                  title="Proses ulang rekaman terakhir dengan preset/slider saat ini lalu putar"
+                >
+                  Putar / Re-apply FX
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void api.voice.testStopPlayback()}
+                  className="ui-btn ui-card px-3 py-2 text-xs font-semibold"
+                >
+                  Stop
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -424,22 +505,92 @@ export function VoiceStudioPage() {
                       .testRender()
                       .then((buf) => {
                         const blob = new Blob([buf], { type: "audio/wav" });
-                        const url = URL.createObjectURL(blob);
-                        setTestAudioUrl(url);
-                        setTestInfo("Re-processed sample with current preset/sliders.");
+                        setTestAudioUrl(URL.createObjectURL(blob));
                       })
                       .catch((e) => setTestInfo(`Error: ${errorMessage(e)}`));
                   }}
                   className="ui-btn ui-card px-3 py-2 text-xs font-semibold"
-                  title="Re-process your last recording with the currently selected preset/sliders"
+                  title="Cadangan: putar lewat pemutar browser (mengikuti output default Windows)"
                 >
-                  Re-apply Current FX
+                  Putar via browser
                 </button>
-                <audio controls autoPlay src={testAudioUrl} className="h-9 max-w-[260px]" />
               </>
             )}
           </div>
         </div>
+
+        {testAudioUrl && !recordingTest && (
+          <audio controls src={testAudioUrl} className="h-9 max-w-[320px]" />
+        )}
+
+        {scan && (
+          <div className="text-xs font-mono px-3 py-2 rounded-lg bg-[var(--app-panel)] border border-[var(--app-border)] flex flex-col gap-1.5">
+            <div className="text-app-dim">
+              Hasil scan (urut dari sinyal terkuat). Klik nama untuk memakainya sebagai Microphone Input.
+            </div>
+            {scan.map((r) => {
+              const pct = Math.round(r.peak * 100);
+              const alive = !r.error && r.peak >= 0.01;
+              return (
+                <button
+                  type="button"
+                  key={r.id}
+                  disabled={!!r.error}
+                  onClick={() => setInputId(r.id)}
+                  className="flex items-center gap-3 text-left hover:opacity-80"
+                >
+                  <span className="w-12 text-right" style={{ color: alive ? "var(--app-accent)" : undefined }}>
+                    {r.error ? "ERR" : `${pct}%`}
+                  </span>
+                  <span className="flex-1 truncate">
+                    {r.name}
+                    {r.is_default ? " (Default)" : ""}
+                    {r.id === inputId ? " ← dipilih" : ""}
+                    {r.error ? ` — ${r.error}` : ""}
+                  </span>
+                </button>
+              );
+            })}
+            {scan.every((r) => r.error || r.peak < 0.01) && (
+              <div className="text-app-text">
+                Tidak ada device yang menangkap suara. Masalahnya di level Windows/driver (mic ter-mute di driver,
+                jack salah, atau "Allow applications to take exclusive control" mengunci device), bukan di VaniBox.
+              </div>
+            )}
+          </div>
+        )}
+
+        {probe && (
+          <div className="text-xs font-mono px-3 py-2 rounded-lg bg-[var(--app-panel)] border border-[var(--app-border)] flex flex-col gap-1">
+            <div className="text-app-dim">Hasil probe untuk: {inputId}</div>
+            {probe.map((r, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <span className="w-12 text-right" style={{ color: !r.error && r.peak >= 0.01 ? "var(--app-accent)" : undefined }}>
+                  {r.error ? "ERR" : `${Math.round(r.peak * 100)}%`}
+                </span>
+                <span className="flex-1 truncate">
+                  {r.label}
+                  {r.error ? ` — ${r.error}` : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {testStats && (
+          <div className="text-xs font-mono px-3 py-2 rounded-lg bg-[var(--app-panel)] border border-[var(--app-border)] text-app-muted flex flex-col gap-1">
+            <div>
+              Mic: {testStats.device} · {testStats.sample_rate} Hz · {testStats.channels} ch (dipakai: {testStats.channel_used}) ·{" "}
+              {testStats.seconds.toFixed(1)}s
+            </div>
+            <div>
+              Peak mentah: {(testStats.raw_peak * 100).toFixed(1)}% · Peak setelah FX:{" "}
+              {(testStats.processed_peak * 100).toFixed(1)}%
+              {testStats.played_on ? ` · Diputar di: ${testStats.played_on}` : ""}
+            </div>
+            <div className="text-app-text">{testStats.verdict}</div>
+          </div>
+        )}
 
         {testInfo && (
           <div className="text-xs font-mono px-3 py-1.5 rounded-lg bg-[var(--app-panel)] border border-[var(--app-border)] text-app-muted">

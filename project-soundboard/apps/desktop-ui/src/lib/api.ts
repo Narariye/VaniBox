@@ -8,11 +8,14 @@ import type {
   Effect,
   HotkeyBinding,
   ImportReport,
+  MicProbeResult,
+  MicScanResult,
   PairedDevice,
   RemoteStatus,
   RoutingState,
   SoundItem,
   VoicePreset,
+  VoiceTestStats,
 } from "../types";
 
 /**
@@ -49,12 +52,18 @@ export const api = {
       invoke<void>("sounds_set_favorite", { soundId, isFavorite }),
     linkToBoard: (boardId: string, soundId: string) =>
       invoke<void>("sounds_link_to_board", { boardId, soundId }),
+    playingIds: () => invoke<string[]>("sounds_playing_ids"),
+    getQuickDeck: () => invoke<(string | null)[]>("quick_deck_get"),
+    setQuickDeck: (slots: (string | null)[]) =>
+      invoke<(string | null)[]>("quick_deck_set", { slots }),
   },
   hotkeys: {
     register: (actionId: string, shortcut: string, triggerMode = "press") =>
       invoke<HotkeyBinding>("hotkeys_register", { actionId, shortcut, triggerMode }),
     unregister: (actionId: string) => invoke<void>("hotkeys_unregister", { actionId }),
     list: () => invoke<HotkeyBinding[]>("hotkeys_list"),
+    trigger: (actionId: string, pressed = true) =>
+      invoke<void>("hotkeys_trigger", { actionId, pressed }),
   },
   voice: {
     listInputDevices: () => invoke<DeviceInfo[]>("voice_list_input_devices"),
@@ -92,8 +101,13 @@ export const api = {
     setMute: (enabled: boolean) => invoke<void>("voice_set_mute", { enabled }),
     setMonitoring: (enabled: boolean) => invoke<void>("voice_set_monitoring", { enabled }),
     testStart: (inputDeviceId: string) => invoke<void>("voice_test_start", { inputDeviceId }),
-    testStop: () => invoke<ArrayBuffer>("voice_test_stop"),
+    testStop: () => invoke<VoiceTestStats>("voice_test_stop"),
     testRender: () => invoke<ArrayBuffer>("voice_test_render"),
+    testPlay: (outputDeviceId: string | null) =>
+      invoke<VoiceTestStats>("voice_test_play", { outputDeviceId }),
+    testStopPlayback: () => invoke<void>("voice_test_stop_playback"),
+    testProbe: (inputDeviceId: string) => invoke<MicProbeResult[]>("voice_test_probe", { inputDeviceId }),
+    testScan: (seconds?: number) => invoke<MicScanResult[]>("voice_test_scan", { seconds: seconds ?? null }),
   },
   routing: {
     get: () => invoke<RoutingState>("routing_get"),

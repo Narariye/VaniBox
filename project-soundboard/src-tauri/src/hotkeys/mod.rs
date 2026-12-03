@@ -19,8 +19,10 @@ use windows_sys::Win32::{
     System::Threading::GetCurrentThreadId,
     UI::{
         Input::KeyboardAndMouse::{
-            GetAsyncKeyState, VK_CONTROL, VK_ESCAPE, VK_F1, VK_F12, VK_MENU, VK_RETURN, VK_SHIFT,
-            VK_SPACE, VK_TAB, VK_DOWN, VK_LEFT, VK_RIGHT, VK_UP,
+            GetAsyncKeyState, VK_ADD, VK_CONTROL, VK_DECIMAL, VK_DELETE, VK_DIVIDE, VK_DOWN,
+            VK_END, VK_ESCAPE, VK_F1, VK_F24, VK_HOME, VK_INSERT, VK_LEFT, VK_MENU, VK_MULTIPLY,
+            VK_NEXT, VK_NUMPAD0, VK_NUMPAD9, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE,
+            VK_SUBTRACT, VK_TAB, VK_UP,
         },
         WindowsAndMessaging::{
             CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
@@ -113,6 +115,19 @@ impl ParsedShortcut {
 }
 
 fn canonical_key_name(upper: &str) -> String {
+    if let Some(d) = upper.strip_prefix("NUMPAD") {
+        if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() {
+            return format!("Numpad{d}");
+        }
+        return match d {
+            "ADD" | "+" => "Numpad+".into(),
+            "SUBTRACT" | "-" => "Numpad-".into(),
+            "MULTIPLY" | "*" => "Numpad*".into(),
+            "DIVIDE" | "/" => "Numpad/".into(),
+            "DECIMAL" | "." => "Numpad.".into(),
+            _ => upper.to_string(),
+        };
+    }
     match upper {
         "SPACE" => "Space".into(),
         "ENTER" | "RETURN" => "Enter".into(),
@@ -122,6 +137,12 @@ fn canonical_key_name(upper: &str) -> String {
         "DOWN" => "Down".into(),
         "LEFT" => "Left".into(),
         "RIGHT" => "Right".into(),
+        "INS" | "INSERT" => "Insert".into(),
+        "DEL" | "DELETE" => "Delete".into(),
+        "HOME" => "Home".into(),
+        "END" => "End".into(),
+        "PAGEUP" | "PGUP" | "PRIOR" => "PageUp".into(),
+        "PAGEDOWN" | "PGDN" | "NEXT" => "PageDown".into(),
         other => other.to_string(),
     }
 }
@@ -134,12 +155,31 @@ fn key_name_to_vk(upper: &str) -> Option<u16> {
         }
     }
     if let Some(num) = upper.strip_prefix('F').and_then(|n| n.parse::<u16>().ok()) {
-        if (1..=12).contains(&num) {
+        if (1..=24).contains(&num) {
             let vk = VK_F1 + (num - 1);
-            if vk <= VK_F12 {
+            if vk <= VK_F24 {
                 return Some(vk);
             }
         }
+    }
+    if let Some(d) = upper.strip_prefix("NUMPAD") {
+        if d.len() == 1 {
+            let b = d.as_bytes()[0];
+            if b.is_ascii_digit() {
+                let vk = VK_NUMPAD0 + (b - b'0') as u16;
+                if vk <= VK_NUMPAD9 {
+                    return Some(vk);
+                }
+            }
+        }
+        return match d {
+            "ADD" | "+" => Some(VK_ADD),
+            "SUBTRACT" | "-" => Some(VK_SUBTRACT),
+            "MULTIPLY" | "*" => Some(VK_MULTIPLY),
+            "DIVIDE" | "/" => Some(VK_DIVIDE),
+            "DECIMAL" | "." => Some(VK_DECIMAL),
+            _ => None,
+        };
     }
     match upper {
         "SPACE" => Some(VK_SPACE),
@@ -150,6 +190,12 @@ fn key_name_to_vk(upper: &str) -> Option<u16> {
         "DOWN" => Some(VK_DOWN),
         "LEFT" => Some(VK_LEFT),
         "RIGHT" => Some(VK_RIGHT),
+        "INS" | "INSERT" => Some(VK_INSERT),
+        "DEL" | "DELETE" => Some(VK_DELETE),
+        "HOME" => Some(VK_HOME),
+        "END" => Some(VK_END),
+        "PAGEUP" | "PGUP" | "PRIOR" => Some(VK_PRIOR),
+        "PAGEDOWN" | "PGDN" | "NEXT" => Some(VK_NEXT),
         _ => None,
     }
 }
@@ -251,6 +297,28 @@ fn global_state() -> &'static HookGlobalState {
     })
 }
 
+fn normalize_hook_vk(vk: u16, flags: u32) -> u16 {
+    const LLKHF_EXTENDED: u32 = 0x01;
+    const VK_CLEAR: u16 = 0x0C;
+    if (flags & LLKHF_EXTENDED) == 0 {
+        match vk {
+            x if x == VK_INSERT => return VK_NUMPAD0,
+            x if x == VK_END => return VK_NUMPAD0 + 1,
+            x if x == VK_DOWN => return VK_NUMPAD0 + 2,
+            x if x == VK_NEXT => return VK_NUMPAD0 + 3,
+            x if x == VK_LEFT => return VK_NUMPAD0 + 4,
+            VK_CLEAR => return VK_NUMPAD0 + 5,
+            x if x == VK_RIGHT => return VK_NUMPAD0 + 6,
+            x if x == VK_HOME => return VK_NUMPAD0 + 7,
+            x if x == VK_UP => return VK_NUMPAD0 + 8,
+            x if x == VK_PRIOR => return VK_NUMPAD0 + 9,
+            x if x == VK_DELETE => return VK_DECIMAL,
+            _ => {}
+        }
+    }
+    vk
+}
+
 unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 {
         let kb = &*(lparam as *const KBDLLHOOKSTRUCT);
@@ -259,10 +327,11 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, wparam: WPARAM, lparam: LP
         let is_up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
 
         if is_down || is_up {
-            let vk = kb.vkCode as u16;
+            let vk = normalize_hook_vk(kb.vkCode as u16, kb.flags);
             let ctrl = (GetAsyncKeyState(VK_CONTROL as i32) as u16 & 0x8000) != 0;
             let shift = (GetAsyncKeyState(VK_SHIFT as i32) as u16 & 0x8000) != 0;
-            let alt = (GetAsyncKeyState(VK_MENU as i32) as u16 & 0x8000) != 0;
+            let alt = ((kb.flags & 0x20) != 0)
+                || ((GetAsyncKeyState(VK_MENU as i32) as u16 & 0x8000) != 0);
 
             let state = global_state();
             if let (Ok(mut entries), Ok(tx_guard)) = (state.entries.lock(), state.tx.lock()) {
@@ -317,6 +386,9 @@ impl WindowsHotkeyManager {
                     *g = Some(tid);
                 }
                 let hook: HHOOK = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_keyboard_proc), std::ptr::null_mut(), 0);
+                if hook.is_null() {
+                    tracing::error!("SetWindowsHookExW(WH_KEYBOARD_LL) gagal dipasang");
+                }
                 let mut msg: MSG = std::mem::zeroed();
                 while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
                     TranslateMessage(&msg);
@@ -390,6 +462,20 @@ mod tests {
         assert_eq!(p.vk, b'M' as u16);
         assert_eq!(norm, "Ctrl+Shift+M");
 
+        let (np, norm_np) = ParsedShortcut::parse("numpad1").unwrap();
+        assert_eq!(np.vk, VK_NUMPAD0 + 1);
+        assert_eq!(norm_np, "Numpad1");
+
+        let (alt_np, norm_alt_np) = ParsedShortcut::parse("alt+numpad0").unwrap();
+        assert!(alt_np.alt && !alt_np.ctrl && !alt_np.shift);
+        assert_eq!(alt_np.vk, VK_NUMPAD0);
+        assert_eq!(norm_alt_np, "Alt+Numpad0");
+
+        let (d1, norm_d1) = ParsedShortcut::parse("ctrl+shift+1").unwrap();
+        assert!(d1.ctrl && d1.shift);
+        assert_eq!(d1.vk, b'1' as u16);
+        assert_eq!(norm_d1, "Ctrl+Shift+1");
+
         assert!(ParsedShortcut::parse("Ctrl+").is_err());
         assert!(ParsedShortcut::parse("A+B").is_err());
     }
@@ -405,5 +491,14 @@ mod tests {
         assert_eq!(list_bindings(&conn).unwrap().len(), 2);
         unregister_binding(&conn, "stop_all").unwrap();
         assert_eq!(list_bindings(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn numpad_numlock_off_normalizes_to_numpad_vk() {
+        assert_eq!(normalize_hook_vk(VK_LEFT, 0), VK_NUMPAD0 + 4);
+        assert_eq!(normalize_hook_vk(VK_LEFT, 0x01), VK_LEFT);
+        assert_eq!(normalize_hook_vk(0x000C, 0), VK_NUMPAD0 + 5);
+        assert_eq!(normalize_hook_vk(VK_DELETE, 0), VK_DECIMAL);
+        assert_eq!(normalize_hook_vk(VK_DELETE, 0x01), VK_DELETE);
     }
 }

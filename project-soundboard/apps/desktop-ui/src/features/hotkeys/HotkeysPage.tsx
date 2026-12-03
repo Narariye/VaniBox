@@ -1,21 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icons } from "../../components/Icons";
 import { api, errorMessage } from "../../lib/api";
-import type { HotkeyBinding } from "../../types";
-
-function formatKeyEvent(e: React.KeyboardEvent<HTMLInputElement>): string | null {
-  if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return null;
-  const parts: string[] = [];
-  if (e.ctrlKey) parts.push("Ctrl");
-  if (e.shiftKey) parts.push("Shift");
-  if (e.altKey) parts.push("Alt");
-  const key = e.key.length === 1 ? e.key.toUpperCase() : e.key.replace("Arrow", "");
-  parts.push(key);
-  return parts.join("+");
-}
+import { formatKeyEvent } from "../../lib/shortcut";
+import type { HotkeyBinding, SoundItem } from "../../types";
 
 export function HotkeysPage() {
   const [bindings, setBindings] = useState<HotkeyBinding[]>([]);
+  const [sounds, setSounds] = useState<SoundItem[]>([]);
+  const [quickDeck, setQuickDeck] = useState<(string | null)[]>(Array(10).fill(null));
   const [actionId, setActionId] = useState("stop_all");
   const [shortcut, setShortcut] = useState("");
   const [triggerMode, setTriggerMode] = useState("press");
@@ -23,7 +15,14 @@ export function HotkeysPage() {
 
   const load = useCallback(async () => {
     try {
-      setBindings(await api.hotkeys.list());
+      const [hk, lib, deck] = await Promise.all([
+        api.hotkeys.list(),
+        api.sounds.listLibrary(),
+        api.sounds.getQuickDeck(),
+      ]);
+      setBindings(hk);
+      setSounds(lib);
+      setQuickDeck(deck);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -33,6 +32,31 @@ export function HotkeysPage() {
     void load();
   }, [load]);
 
+  const soundMap = useMemo(() => {
+    const map = new Map<string, SoundItem>();
+    for (const s of sounds) map.set(s.id, s);
+    return map;
+  }, [sounds]);
+
+  const describeAction = (id: string): string => {
+    if (id === "stop_all") return "Stop All Sounds";
+    if (id === "panic_mute") return "Panic Mute";
+    if (id.startsWith("slot:")) {
+      const idx = Number.parseInt(id.slice(5), 10);
+      if (Number.isFinite(idx) && idx >= 0 && idx < 10) {
+        const sid = quickDeck[idx];
+        const soundName = sid ? soundMap.get(sid)?.name : undefined;
+        return soundName ? `Quick Slot #${idx + 1} (${soundName})` : `Quick Slot #${idx + 1} (Empty)`;
+      }
+    }
+    if (id.startsWith("sound:")) {
+      const sid = id.slice(6);
+      const soundName = soundMap.get(sid)?.name;
+      return soundName ? `Sound: ${soundName}` : id;
+    }
+    return id;
+  };
+
   const handleRegister = async () => {
     if (!actionId.trim() || !shortcut.trim()) return;
     setError(null);
@@ -40,6 +64,7 @@ export function HotkeysPage() {
       await api.hotkeys.register(actionId.trim(), shortcut.trim(), triggerMode);
       setShortcut("");
       await load();
+      window.dispatchEvent(new Event("vanibox-hotkeys-changed"));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -79,20 +104,50 @@ export function HotkeysPage() {
         <div>
           <h2 className="font-display font-bold text-base">Add / Update Binding</h2>
           <p className="text-xs text-app-dim">
-            Click the shortcut box and press any key combination (e.g. F1, Ctrl+Shift+M, F12).
+            Choose a Quick Slot, sound, or global action, then press any key combination (F1–F24, Numpad0–9, Ctrl+Shift+M, etc.).
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <input
+          <select
             value={actionId}
             onChange={(e) => setActionId(e.target.value)}
-            placeholder="action_id (stop_all, panic_mute, sound:<id>)"
-            className="ui-input px-3 py-2 text-sm min-w-[240px] flex-1"
-          />
+            className="ui-input px-3 py-2 text-sm min-w-[240px] flex-1 font-semibold"
+          >
+            <optgroup label="Global Controls">
+              <option value="stop_all">Stop All Sounds (stop_all)</option>
+              <option value="panic_mute">Panic Mute (panic_mute)</option>
+            </optgroup>
+            <optgroup label="Quick Deck (10 Slots)">
+              {Array.from({ length: 10 }, (_, idx) => {
+                const sid = quickDeck[idx];
+                const name = sid ? soundMap.get(sid)?.name : null;
+                return (
+                  <option key={`slot:${idx}`} value={`slot:${idx}`}>
+                    Quick Slot #{idx + 1} {name ? `— ${name}` : "(Empty)"}
+                  </option>
+                );
+              })}
+            </optgroup>
+            {sounds.length > 0 && (
+              <optgroup label="Library Sounds">
+                {sounds.map((s) => (
+                  <option key={`sound:${s.id}`} value={`sound:${s.id}`}>
+                    Sound: {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
           <input
             value={shortcut}
             readOnly
+            onFocus={() => {
+              document.body.dataset.capturingHotkey = "1";
+            }}
+            onBlur={() => {
+              delete document.body.dataset.capturingHotkey;
+            }}
             onKeyDown={(e) => {
               e.preventDefault();
               const combo = formatKeyEvent(e);
@@ -137,16 +192,26 @@ export function HotkeysPage() {
               className="ui-card px-4 py-3 flex items-center justify-between gap-4"
             >
               <div className="flex flex-col">
-                <span className="font-bold text-sm font-mono">{b.action_id}</span>
-                <span className="text-xs text-app-dim">Mode: {b.trigger_mode}</span>
+                <span className="font-bold text-sm">{describeAction(b.action_id)}</span>
+                <span className="text-xs text-app-dim font-mono">
+                  {b.action_id} · Mode: {b.trigger_mode}
+                </span>
               </div>
               <div className="flex items-center gap-3">
-                <kbd className="ui-card px-3 py-1 font-mono text-xs font-bold text-app-accent">
+                <kbd
+                  className="px-3 py-1 rounded-md font-mono text-xs font-bold"
+                  style={{ backgroundColor: "var(--app-accent)", color: "var(--app-accent-fg)" }}
+                >
                   {b.shortcut}
                 </kbd>
                 <button
                   type="button"
-                  onClick={() => void api.hotkeys.unregister(b.action_id).then(load)}
+                  onClick={() =>
+                    void api.hotkeys.unregister(b.action_id).then(async () => {
+                      await load();
+                      window.dispatchEvent(new Event("vanibox-hotkeys-changed"));
+                    })
+                  }
                   className="ui-btn ui-card px-3 py-1 text-xs font-semibold hover:text-app-danger"
                 >
                   Remove

@@ -11,7 +11,7 @@ use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, Sender},
-        Arc,
+        Arc, Mutex,
     },
     thread::{self, JoinHandle},
     time::Duration,
@@ -171,6 +171,7 @@ pub struct SoundboardMixer {
     voices: Vec<ActiveVoice>,
     master_volume: ParamSmoother,
     sample_rate_hz: u32,
+    dirty: bool,
 }
 
 impl SoundboardMixer {
@@ -179,6 +180,26 @@ impl SoundboardMixer {
             voices: Vec::with_capacity(MAX_VOICES),
             master_volume: ParamSmoother::new(1.0, sample_rate_hz, 8.0),
             sample_rate_hz,
+            dirty: false,
+        }
+    }
+
+    pub fn take_dirty(&mut self) -> bool {
+        let was = self.dirty;
+        self.dirty = false;
+        was
+    }
+
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+
+    pub fn write_active_ids(&self, out: &mut Vec<String>) {
+        out.clear();
+        for v in &self.voices {
+            if !v.stopping && !v.finished && !out.iter().any(|id| id == &v.sound_id) {
+                out.push(v.sound_id.clone());
+            }
         }
     }
 
@@ -201,12 +222,14 @@ impl SoundboardMixer {
             self.voices.remove(0);
         }
         self.voices.push(voice);
+        self.dirty = true;
     }
 
     pub fn stop_sound(&mut self, sound_id: &str) {
         for v in &mut self.voices {
             if v.sound_id == sound_id {
                 v.begin_stop();
+                self.dirty = true;
             }
         }
     }
@@ -214,6 +237,7 @@ impl SoundboardMixer {
     pub fn stop_all(&mut self) {
         for v in &mut self.voices {
             v.begin_stop();
+            self.dirty = true;
         }
     }
 
@@ -303,7 +327,11 @@ impl SoundboardMixer {
             }
         }
 
+        let before = self.voices.len();
         self.voices.retain(|v| !v.finished);
+        if self.voices.len() != before {
+            self.dirty = true;
+        }
     }
 
     pub fn sample_rate_hz(&self) -> u32 {
@@ -504,6 +532,7 @@ pub struct SoundboardPlayer {
     stop_flag: Arc<AtomicBool>,
     host_thread: Option<JoinHandle<()>>,
     sample_rate_hz: u32,
+    active_ids: Arc<Mutex<Vec<String>>>,
 }
 
 impl SoundboardPlayer {
@@ -520,12 +549,14 @@ impl SoundboardPlayer {
         let (tx, rx) = mpsc::channel();
         let stop_flag = Arc::new(AtomicBool::new(false));
         let stop_host = Arc::clone(&stop_flag);
+        let active_ids = Arc::new(Mutex::new(Vec::with_capacity(MAX_VOICES)));
+        let active_ids_host = Arc::clone(&active_ids);
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), AppError>>();
 
         let host_thread = thread::Builder::new()
             .name("soundboard-host".into())
             .spawn(move || {
-                Self::run_host(rx, stop_host, ready_tx);
+                Self::run_host(rx, stop_host, active_ids_host, ready_tx);
             })
             .map_err(|e| AppError::Internal(format!("gagal spawn soundboard-host: {e}")))?;
 
@@ -535,6 +566,7 @@ impl SoundboardPlayer {
                 stop_flag,
                 host_thread: Some(host_thread),
                 sample_rate_hz,
+                active_ids,
             }),
             Ok(Err(e)) => {
                 stop_flag.store(true, Ordering::Release);
@@ -549,9 +581,17 @@ impl SoundboardPlayer {
         }
     }
 
+    pub fn active_sound_ids(&self) -> Vec<String> {
+        self.active_ids
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
+
     fn run_host(
         rx: Receiver<PlayerCmd>,
         stop_flag: Arc<AtomicBool>,
+        active_ids: Arc<Mutex<Vec<String>>>,
         ready_tx: Sender<Result<(), AppError>>,
     ) {
         let init = (|| -> Result<_, AppError> {
@@ -571,6 +611,7 @@ impl SoundboardPlayer {
             };
 
             let mut mixer = SoundboardMixer::new(rate);
+            let active_ids_cb = Arc::clone(&active_ids);
             let stream = match default_cfg.sample_format() {
                 SampleFormat::F32 => dev.build_output_stream(
                     &cfg,
@@ -592,6 +633,13 @@ impl SoundboardPlayer {
                             }
                         }
                         mixer.mix_into(data, channels);
+                        if mixer.take_dirty() {
+                            if let Ok(mut guard) = active_ids_cb.try_lock() {
+                                mixer.write_active_ids(&mut guard);
+                            } else {
+                                mixer.mark_dirty();
+                            }
+                        }
                     },
                     |err| tracing::error!("soundboard output error: {err}"),
                     None,
@@ -759,5 +807,29 @@ mod tests {
         let mut out = vec![0.0f32; 64]; // 32 stereo frames > 8
         mixer.mix_into(&mut out, 2);
         assert_eq!(mixer.active_count(), 1);
+    }
+
+    #[test]
+    fn active_ids_auto_clear_after_one_shot_finishes() {
+        let mut mixer = SoundboardMixer::new(48_000);
+        let samples = Arc::new(vec![0.25f32; 16]); // 8 stereo frames
+        mixer.add_voice(ActiveVoice::new_preloaded(
+            "s1".into(),
+            samples,
+            PlaybackMode::OneShot,
+            1.0,
+            0.0,
+            48_000,
+        ));
+        assert!(mixer.take_dirty());
+        let mut ids = Vec::new();
+        mixer.write_active_ids(&mut ids);
+        assert_eq!(ids, vec!["s1".to_string()]);
+
+        let mut out = vec![0.0f32; 64]; // drains 8 frames and finishes
+        mixer.mix_into(&mut out, 2);
+        assert!(mixer.take_dirty());
+        mixer.write_active_ids(&mut ids);
+        assert!(ids.is_empty());
     }
 }

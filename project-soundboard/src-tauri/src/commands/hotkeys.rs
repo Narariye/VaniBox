@@ -50,3 +50,13 @@ pub fn hotkeys_list(state: State<'_, AppState>) -> Result<Vec<HotkeyBinding>, Ap
         .map_err(|_| AppError::Internal("lock db rusak".into()))?;
     hotkeys::list_bindings(&db)
 }
+
+#[tauri::command]
+pub fn hotkeys_trigger(
+    app: tauri::AppHandle,
+    action_id: String,
+    pressed: Option<bool>,
+) -> Result<(), AppError> {
+    crate::trigger_hotkey_action(&app, &action_id, pressed.unwrap_or(true));
+    Ok(())
+}

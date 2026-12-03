@@ -8,7 +8,7 @@ export function MixerPage() {
   const [routing, setRouting] = useState<RoutingState>({
     voice_to_virtual_mic: true,
     monitor_voice: false,
-    soundboard_to_virtual_mic: false,
+    soundboard_to_virtual_mic: true,
     monitor_soundboard: true,
     panic_mute: false,
   });

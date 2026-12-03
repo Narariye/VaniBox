@@ -3,21 +3,27 @@ use tauri::State;
 use crate::{
     audio::{engine::EngineCommand, graph::RoutingState},
     error::AppError,
-    state::AppState,
+    state::{self, AppState},
 };
 
 fn update_routing(
     state: &State<'_, AppState>,
     mutate: impl FnOnce(&mut RoutingState),
 ) -> Result<(), AppError> {
-    let mut routing = state
-        .routing
-        .lock()
-        .map_err(|_| AppError::Internal("lock routing rusak".into()))?;
-    mutate(&mut routing);
+    let updated = {
+        let mut routing = state
+            .routing
+            .lock()
+            .map_err(|_| AppError::Internal("lock routing rusak".into()))?;
+        mutate(&mut routing);
+        *routing
+    };
+    if let Ok(db) = state.db.lock() {
+        let _ = state::save_routing_state(&db, &updated);
+    }
     if let Ok(guard) = state.audio_engine.lock() {
         if let Some((_, handle)) = guard.as_ref() {
-            let _ = handle.send(EngineCommand::SetRouting(*routing));
+            let _ = handle.send(EngineCommand::SetRouting(updated));
         }
     }
     Ok(())

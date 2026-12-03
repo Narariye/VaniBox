@@ -10,7 +10,7 @@ use std::{
     sync::{
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         mpsc::{self, Receiver, Sender},
-        Arc,
+        Arc, Mutex,
     },
     thread::{self, JoinHandle},
     time::Duration,
@@ -18,13 +18,17 @@ use std::{
 
 use cpal::{
     traits::{DeviceTrait, StreamTrait},
-    BufferSize, SampleFormat, StreamConfig,
+    BufferSize, StreamConfig,
 };
+#[cfg(not(target_os = "windows"))]
+use cpal::SampleFormat;
 
+#[cfg(target_os = "windows")]
+use crate::audio::wasapi_capture::{CaptureMode, WasapiCaptureStream};
 use crate::{
     audio::{
         asrc::{AdaptiveResampler, DriftCompensator, PidDriftCompensator},
-        devices::{find_input_device, find_output_device},
+        devices::{find_default_physical_output_device, find_output_device},
         graph::RoutingState,
         ring_buffer::create_spsc,
         INTERNAL_SAMPLE_RATE_HZ,
@@ -95,6 +99,7 @@ impl SharedTelemetry {
         Self {
             tone_enabled: AtomicBool::new(true),
             voice_to_virtual_mic: AtomicBool::new(true),
+            soundboard_to_virtual_mic: AtomicBool::new(true),
             monitor_soundboard: AtomicBool::new(true),
             input_gain_bits: AtomicU32::new(1.0f32.to_bits()),
             ..Default::default()
@@ -118,6 +123,7 @@ pub struct EngineHandle {
     sound_tx: Sender<PlayerCmd>,
     telemetry: Arc<SharedTelemetry>,
     sample_rate_hz: u32,
+    active_sound_ids: Arc<Mutex<Vec<String>>>,
 }
 
 impl EngineHandle {
@@ -130,9 +136,17 @@ impl EngineHandle {
                 sound_tx,
                 telemetry: Arc::new(SharedTelemetry::new()),
                 sample_rate_hz: INTERNAL_SAMPLE_RATE_HZ,
+                active_sound_ids: Arc::new(Mutex::new(Vec::with_capacity(16))),
             },
             rx,
         )
+    }
+
+    pub fn active_sound_ids(&self) -> Vec<String> {
+        self.active_sound_ids
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_default()
     }
 
     pub fn sample_rate_hz(&self) -> u32 {
@@ -196,16 +210,16 @@ impl AudioEngine {
     /// `cpal::Stream` adalah `!Send`, sehingga dibuat dan dimiliki oleh thread
     /// `audio-host` tersendiri agar `AudioEngine` tetap `Send + Sync` untuk Tauri `AppState`.
     pub fn start(cfg: SpikeConfig) -> Result<(Self, EngineHandle), AppError> {
-        let in_dev = find_input_device(&cfg.input_device)?;
         let virt_dev = find_output_device(&cfg.virtual_output_device)?;
         let out_default = virt_dev
             .default_output_config()
             .map_err(|e| AppError::Internal(format!("gagal baca config output: {e}")))?;
         let out_rate = out_default.sample_rate().0;
-        let _ = (in_dev, virt_dev);
+        let _ = virt_dev;
 
         let telemetry = Arc::new(SharedTelemetry::new());
         let stop_flag = Arc::new(AtomicBool::new(false));
+        let active_sound_ids = Arc::new(Mutex::new(Vec::with_capacity(16)));
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let (sound_tx, sound_rx) = mpsc::channel();
         let handle = EngineHandle {
@@ -213,17 +227,27 @@ impl AudioEngine {
             sound_tx,
             telemetry: Arc::clone(&telemetry),
             sample_rate_hz: out_rate,
+            active_sound_ids: Arc::clone(&active_sound_ids),
         };
 
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), AppError>>();
         let tel_host = Arc::clone(&telemetry);
         let stop_host = Arc::clone(&stop_flag);
+        let active_host = Arc::clone(&active_sound_ids);
         let cfg_clone = cfg.clone();
 
         let host_thread = thread::Builder::new()
             .name("audio-host".into())
             .spawn(move || {
-                Self::run_host_loop(cfg_clone, tel_host, stop_host, cmd_rx, sound_rx, ready_tx);
+                Self::run_host_loop(
+                    cfg_clone,
+                    tel_host,
+                    stop_host,
+                    active_host,
+                    cmd_rx,
+                    sound_rx,
+                    ready_tx,
+                );
             })
             .map_err(|e| AppError::Internal(format!("gagal spawn audio-host thread: {e}")))?;
 
@@ -255,36 +279,26 @@ impl AudioEngine {
         cfg: SpikeConfig,
         telemetry: Arc<SharedTelemetry>,
         stop_flag: Arc<AtomicBool>,
+        active_sound_ids: Arc<Mutex<Vec<String>>>,
         cmd_rx: Receiver<EngineCommand>,
         sound_rx: Receiver<PlayerCmd>,
         ready_tx: Sender<Result<(), AppError>>,
     ) {
         let init = (|| -> Result<_, AppError> {
-            let in_dev = find_input_device(&cfg.input_device)?;
             let virt_dev = find_output_device(&cfg.virtual_output_device)?;
             let mon_dev = match &cfg.monitor_output_device {
                 Some(name) if !name.is_empty() => Some(find_output_device(name)?),
-                _ => None,
+                _ => find_default_physical_output_device(),
             };
 
-            let in_default = in_dev
-                .default_input_config()
-                .map_err(|e| AppError::Internal(format!("gagal baca config input: {e}")))?;
             let out_default = virt_dev
                 .default_output_config()
                 .map_err(|e| AppError::Internal(format!("gagal baca config output: {e}")))?;
 
-            let in_rate = in_default.sample_rate().0;
             let out_rate = out_default.sample_rate().0;
-            let in_channels = in_default.channels() as usize;
             let out_channels = out_default.channels().min(2) as usize;
             let chunk_frames = cfg.buffer_frames.max(64) as usize;
 
-            let in_stream_cfg = StreamConfig {
-                channels: in_default.channels(),
-                sample_rate: in_default.sample_rate(),
-                buffer_size: BufferSize::Fixed(cfg.buffer_frames),
-            };
             let out_stream_cfg = StreamConfig {
                 channels: out_channels as u16,
                 sample_rate: out_default.sample_rate(),
@@ -292,7 +306,7 @@ impl AudioEngine {
             };
 
             let ring_cap = chunk_frames * out_channels * 8;
-            let (mut in_tx, mut in_rx) = create_spsc(chunk_frames * 8);
+            let (mut in_tx, mut in_rx) = create_spsc(chunk_frames * 16);
             let (mut virt_tx, mut virt_rx) = create_spsc(ring_cap);
             let (mut mon_tx_opt, mon_rx_opt) = if mon_dev.is_some() {
                 let (tx, rx) = create_spsc(ring_cap);
@@ -302,67 +316,77 @@ impl AudioEngine {
             };
 
             telemetry.running.store(true, Ordering::Release);
-            if mon_dev.is_some() {
-                telemetry.monitor_voice.store(true, Ordering::Relaxed);
-            }
 
             let tel_in = Arc::clone(&telemetry);
-            let in_stream = match in_default.sample_format() {
-                SampleFormat::F32 => in_dev.build_input_stream(
-                    &in_stream_cfg,
-                    move |data: &[f32], _| {
-                        let mut peak = 0.0f32;
-                        let mut mono = [0.0f32; 2048];
-                        let frames = (data.len() / in_channels).min(mono.len());
-                        for i in 0..frames {
-                            let mut sum = 0.0f32;
-                            for ch in 0..in_channels {
-                                sum += data[i * in_channels + ch];
-                            }
-                            let s = sum / in_channels as f32;
-                            peak = peak.max(s.abs());
-                            mono[i] = s;
-                        }
-                        let pushed = in_tx.push_slice(&mono[..frames]);
-                        if pushed < frames {
-                            tel_in.overruns.fetch_add(1, Ordering::Relaxed);
-                        }
-                        tel_in.input_peak_bits.store(peak.to_bits(), Ordering::Relaxed);
-                    },
-                    |err| tracing::error!("input stream error: {err}"),
+            #[cfg(target_os = "windows")]
+            let (raw_in_stream, in_rate) = {
+                let stream = WasapiCaptureStream::start(
+                    &cfg.input_device,
+                    CaptureMode::RawPreferred,
+                    Some(cfg.buffer_frames),
                     None,
-                ),
-                SampleFormat::I16 => in_dev.build_input_stream(
-                    &in_stream_cfg,
-                    move |data: &[i16], _| {
-                        let mut peak = 0.0f32;
+                    move |data: &[f32], in_channels: usize| {
+                        let ch = in_channels.max(1);
                         let mut mono = [0.0f32; 2048];
-                        let frames = (data.len() / in_channels).min(mono.len());
-                        for i in 0..frames {
-                            let mut sum = 0.0f32;
-                            for ch in 0..in_channels {
-                                sum += data[i * in_channels + ch] as f32 / i16::MAX as f32;
+                        for chunk in data.chunks(2048 * ch) {
+                            let frames = chunk.len() / ch;
+                            if frames == 0 {
+                                continue;
                             }
-                            let s = sum / in_channels as f32;
-                            peak = peak.max(s.abs());
-                            mono[i] = s;
+                            let mut peak = 0.0f32;
+                            if ch == 1 {
+                                for (i, &s) in chunk.iter().take(frames).enumerate() {
+                                    peak = peak.max(s.abs());
+                                    mono[i] = s;
+                                }
+                            } else {
+                                let mut avg_e = 0.0f32;
+                                let mut best_ch = 0usize;
+                                let mut best_ch_e = -1.0f32;
+                                for c in 0..ch {
+                                    let mut ce = 0.0f32;
+                                    for f in 0..frames {
+                                        let v = chunk[f * ch + c];
+                                        ce += v * v;
+                                    }
+                                    if ce > best_ch_e {
+                                        best_ch_e = ce;
+                                        best_ch = c;
+                                    }
+                                }
+                                for f in 0..frames {
+                                    let mut sum = 0.0f32;
+                                    for c in 0..ch {
+                                        sum += chunk[f * ch + c];
+                                    }
+                                    let a = sum / ch as f32;
+                                    avg_e += a * a;
+                                    mono[f] = a;
+                                }
+                                if best_ch_e > avg_e * 1.25 {
+                                    for f in 0..frames {
+                                        mono[f] = chunk[f * ch + best_ch];
+                                    }
+                                }
+                                for &s in &mono[..frames] {
+                                    peak = peak.max(s.abs());
+                                }
+                            }
+                            let pushed = in_tx.push_slice(&mono[..frames]);
+                            if pushed < frames {
+                                tel_in.overruns.fetch_add(1, Ordering::Relaxed);
+                            }
+                            let prev = f32::from_bits(tel_in.input_peak_bits.load(Ordering::Relaxed));
+                            let smooth_peak = peak.max(prev * 0.82);
+                            tel_in
+                                .input_peak_bits
+                                .store(smooth_peak.to_bits(), Ordering::Relaxed);
                         }
-                        let pushed = in_tx.push_slice(&mono[..frames]);
-                        if pushed < frames {
-                            tel_in.overruns.fetch_add(1, Ordering::Relaxed);
-                        }
-                        tel_in.input_peak_bits.store(peak.to_bits(), Ordering::Relaxed);
                     },
-                    |err| tracing::error!("input stream error: {err}"),
-                    None,
-                ),
-                fmt => {
-                    return Err(AppError::Internal(format!(
-                        "format sample input belum didukung di Phase 0: {fmt:?}"
-                    )))
-                }
-            }
-            .map_err(|e| AppError::Internal(format!("gagal buat input stream: {e}")))?;
+                )?;
+                let sr = stream.info.sample_rate;
+                (stream, sr)
+            };
 
             let tel_out = Arc::clone(&telemetry);
             let virt_stream = virt_dev
@@ -387,35 +411,44 @@ impl AudioEngine {
                 )
                 .map_err(|e| AppError::Internal(format!("gagal buat virtual output stream: {e}")))?;
 
-            let mut streams = vec![in_stream, virt_stream];
+            let mut streams = vec![virt_stream];
 
             if let (Some(m_dev), Some(mut m_rx)) = (mon_dev, mon_rx_opt) {
-                let m_default = m_dev
+                let built_mon = m_dev
                     .default_output_config()
-                    .map_err(|e| AppError::Internal(format!("gagal baca config monitor: {e}")))?;
-                let m_cfg = StreamConfig {
-                    channels: out_channels as u16,
-                    sample_rate: m_default.sample_rate(),
-                    buffer_size: BufferSize::Fixed(cfg.buffer_frames),
-                };
-                let mon_stream = m_dev
-                    .build_output_stream(
-                        &m_cfg,
-                        move |data: &mut [f32], _| {
-                            let read = m_rx.pop_slice(data);
-                            if read < data.len() {
-                                data[read..].fill(0.0);
-                            }
-                        },
-                        |err| tracing::error!("monitor stream error: {err}"),
-                        None,
-                    )
-                    .map_err(|e| AppError::Internal(format!("gagal buat monitor stream: {e}")))?;
-                streams.push(mon_stream);
+                    .map_err(|e| format!("gagal baca config monitor: {e}"))
+                    .and_then(|m_default| {
+                        let m_cfg = StreamConfig {
+                            channels: out_channels as u16,
+                            sample_rate: m_default.sample_rate(),
+                            buffer_size: BufferSize::Default,
+                        };
+                        m_dev
+                            .build_output_stream(
+                                &m_cfg,
+                                move |data: &mut [f32], _| {
+                                    let read = m_rx.pop_slice(data);
+                                    if read < data.len() {
+                                        data[read..].fill(0.0);
+                                    }
+                                },
+                                |err| tracing::error!("monitor stream error: {err}"),
+                                None,
+                            )
+                            .map_err(|e| format!("gagal buat monitor stream: {e}"))
+                    });
+                match built_mon {
+                    Ok(mon_stream) => streams.push(mon_stream),
+                    Err(err) => {
+                        tracing::warn!("{err} (monitor lokal dilewati, virtual mic tetap aktif)");
+                        mon_tx_opt = None;
+                    }
+                }
             }
 
             let tel_dsp = Arc::clone(&telemetry);
             let stop_dsp = Arc::clone(&stop_flag);
+            let active_dsp = Arc::clone(&active_sound_ids);
             let dsp_thread = thread::Builder::new()
                 .name("audio-dsp-asrc".into())
                 .spawn(move || {
@@ -497,6 +530,13 @@ impl AudioEngine {
                         let out_len = resampled_mono.len() * out_channels;
                         sb_interleaved.resize(out_len, 0.0);
                         sb_mixer.mix_into(&mut sb_interleaved, out_channels);
+                        if sb_mixer.take_dirty() {
+                            if let Ok(mut guard) = active_dsp.try_lock() {
+                                sb_mixer.write_active_ids(&mut guard);
+                            } else {
+                                sb_mixer.mark_dirty();
+                            }
+                        }
 
                         let panic = tel_dsp.panic_mute.load(Ordering::Relaxed);
                         let voice_to_vm = tel_dsp.voice_to_virtual_mic.load(Ordering::Relaxed) && !panic;
@@ -552,6 +592,9 @@ impl AudioEngine {
                             tel_dsp.p95_ms_bits.store(p95.to_bits(), Ordering::Relaxed);
                         }
                     }
+                    if let Ok(mut guard) = active_dsp.lock() {
+                        guard.clear();
+                    }
                     tel_dsp.running.store(false, Ordering::Release);
                 })
                 .map_err(|e| AppError::Internal(format!("gagal spawn DSP thread: {e}")))?;
@@ -561,15 +604,16 @@ impl AudioEngine {
                     .map_err(|e| AppError::Internal(format!("gagal memulai audio stream: {e}")))?;
             }
 
-            Ok((streams, dsp_thread))
+            Ok((raw_in_stream, streams, dsp_thread))
         })();
 
         match init {
-            Ok((streams, dsp_thread)) => {
+            Ok((raw_in_stream, streams, dsp_thread)) => {
                 let _ = ready_tx.send(Ok(()));
                 while !stop_flag.load(Ordering::Relaxed) {
                     thread::sleep(Duration::from_millis(25));
                 }
+                drop(raw_in_stream);
                 drop(streams);
                 let _ = dsp_thread.join();
                 telemetry.running.store(false, Ordering::Release);

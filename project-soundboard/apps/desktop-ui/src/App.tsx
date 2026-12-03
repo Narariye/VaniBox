@@ -4,8 +4,10 @@ import { OnboardingWizard } from "./components/OnboardingWizard";
 import { ThemeWheelSwitcher } from "./components/ThemeWheelSwitcher";
 import { api } from "./lib/api";
 import { useT } from "./lib/i18n";
+import { formatKeyEvent } from "./lib/shortcut";
 import { useThemeStore } from "./lib/theme";
 import { ROUTES, useHashRoute } from "./routes";
+import type { HotkeyBinding } from "./types";
 
 export function App() {
   const current = useHashRoute();
@@ -56,6 +58,59 @@ export function App() {
     return () => {
       alive = false;
       window.clearInterval(id);
+    };
+  }, []);
+
+  // Global in-app shortcut listener across ALL pages (deduplicated with Windows LL hook in Rust).
+  useEffect(() => {
+    let bindings: HotkeyBinding[] = [];
+    const reloadBindings = () => {
+      void api.hotkeys
+        .list()
+        .then((list) => {
+          bindings = list.filter((b) => b.enabled);
+        })
+        .catch(() => {});
+    };
+    reloadBindings();
+    window.addEventListener("vanibox-hotkeys-changed", reloadBindings);
+
+    const isEditable = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (document.body.dataset.capturingHotkey === "1") return;
+      if (isEditable(e.target)) return;
+      const combo = formatKeyEvent(e);
+      if (!combo) return;
+      const match = bindings.find((b) => b.shortcut.toLowerCase() === combo.toLowerCase());
+      if (!match) return;
+      e.preventDefault();
+      void api.hotkeys.trigger(match.action_id, true);
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (document.body.dataset.capturingHotkey === "1") return;
+      if (isEditable(e.target)) return;
+      const combo = formatKeyEvent(e);
+      if (!combo) return;
+      const match = bindings.find(
+        (b) => b.trigger_mode === "hold" && b.shortcut.toLowerCase() === combo.toLowerCase(),
+      );
+      if (!match) return;
+      void api.hotkeys.trigger(match.action_id, false);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("vanibox-hotkeys-changed", reloadBindings);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
     };
   }, []);
 

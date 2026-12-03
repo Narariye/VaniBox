@@ -11,6 +11,8 @@ pub mod dsp;
 pub mod engine;
 pub mod graph;
 pub mod ring_buffer;
+#[cfg(target_os = "windows")]
+pub mod wasapi_capture;
 
 /// Format pemrosesan internal: float32, 48 kHz (resample bila perangkat beda).
 pub const INTERNAL_SAMPLE_RATE_HZ: u32 = 48_000;

@@ -14,3 +14,10 @@ Install-ProjectSoundboard.ps1
 project-soundboard-voicechanger-blueprint.md
 project-soundboard/docs/
 project-soundboard/README.md
+
+# Internal agent tooling & promo video production workspace
+.agents/
+skills-lock.json
+vanibox-promo/
+VaniBox-Ad.mp4
+VaniBox-Lyric-Ad.mp4
