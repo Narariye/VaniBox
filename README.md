@@ -3,7 +3,7 @@
 A **local-first** (100% offline) low-latency Soundboard & Voice Changer built with **Rust + Tauri + WebView2** and a **WASAPI 48 kHz float32** audio engine.
 *(Named **VaniBox** after the Sanskrit word **Vāṇī / वाणी**, meaning voice, speech, or sound.)*
 
-🎬 **[Watch VaniBox Vertical Promo (20s)](./VaniBox-Vertical-Ad.mp4)**
+https://github.com/user-attachments/assets/60bddc7c-5e50-42f5-9e3a-6ff80406d854
 
 ---
 
