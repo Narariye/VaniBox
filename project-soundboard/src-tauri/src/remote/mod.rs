@@ -530,207 +530,649 @@ async fn ws_loop(ctx: ServerCtx, mut socket: WebSocket) {
     }
 }
 
-const MOBILE_REMOTE_HTML: &str = r#"<!doctype html>
+const MOBILE_REMOTE_HTML: &str = r##"<!doctype html>
 <html lang="en" data-style="signal" class="dark">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>VaniBox Remote</title>
   <style>
     :root {
-      --bg: #f4f6f8;
-      --surface: #ffffff;
-      --surface-2: #edf0f5;
-      --border: #d0d7e2;
-      --text: #111827;
-      --muted: #5b6475;
-      --accent: #2563eb;
-      --danger: #dc2626;
-      --success: #16a34a;
-      --radius: 10px;
-      --shadow: 0 1px 3px rgba(15, 23, 42, .08);
+      --bg: #f1f5f9;
+      --bg-glow-1: rgba(99, 102, 241, .12);
+      --bg-glow-2: rgba(16, 185, 129, .10);
+      --grid-line: rgba(15, 23, 42, .04);
+      --surface: rgba(255, 255, 255, .9);
+      --surface-2: #e2e8f0;
+      --dock: rgba(255, 255, 255, .92);
+      --border: rgba(148, 163, 184, .35);
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #4f46e5;
+      --accent-soft: rgba(79, 70, 229, .12);
+      --accent-glow: rgba(79, 70, 229, .28);
+      --meter: #10b981;
+      --danger: #ef4444;
+      --radius: 16px;
+      --shadow: 0 4px 16px rgba(15, 23, 42, .06);
     }
     html.dark[data-style="signal"] {
-      --bg: #0f1115;
-      --surface: #171b22;
-      --surface-2: #1f252f;
-      --border: #2a323f;
-      --text: #f3f4f6;
-      --muted: #9ca3af;
-      --accent: #3b82f6;
+      --bg: #0b0e14;
+      --bg-glow-1: rgba(99, 102, 241, .22);
+      --bg-glow-2: rgba(16, 185, 129, .15);
+      --grid-line: rgba(148, 163, 184, .045);
+      --surface: #131924;
+      --surface-2: #1b2333;
+      --dock: rgba(15, 20, 30, .92);
+      --border: rgba(148, 163, 184, .18);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-soft: rgba(99, 102, 241, .18);
+      --accent-glow: rgba(99, 102, 241, .38);
+      --meter: #10b981;
       --danger: #ef4444;
-      --success: #22c55e;
-      --radius: 8px;
+      --radius: 16px;
+      --shadow: 0 8px 24px rgba(0, 0, 0, .35);
     }
     html[data-style="glass"] {
-      --bg: linear-gradient(135deg, #e0ecff 0%, #f5e8ff 50%, #e4f8f4 100%);
-      --surface: rgba(255, 255, 255, .72);
-      --surface-2: rgba(255, 255, 255, .52);
+      --bg: #e8effc;
+      --bg-glow-1: rgba(99, 102, 241, .28);
+      --bg-glow-2: rgba(16, 185, 129, .22);
+      --grid-line: rgba(99, 102, 241, .04);
+      --surface: rgba(255, 255, 255, .64);
+      --surface-2: rgba(255, 255, 255, .44);
+      --dock: rgba(255, 255, 255, .75);
       --border: rgba(255, 255, 255, .85);
       --text: #0f172a;
       --muted: #475569;
       --accent: #6366f1;
+      --accent-soft: rgba(99, 102, 241, .16);
+      --accent-glow: rgba(99, 102, 241, .3);
+      --meter: #10b981;
       --danger: #e11d48;
-      --success: #10b981;
-      --radius: 16px;
-      --shadow: 0 8px 24px rgba(31, 41, 55, .08);
+      --radius: 20px;
+      --shadow: 0 10px 30px rgba(31, 41, 55, .08);
     }
     html.dark[data-style="glass"] {
-      --bg: radial-gradient(circle at top left, #1e1b4b, #0b1120 60%, #0f172a 100%);
-      --surface: rgba(30, 41, 59, .62);
-      --surface-2: rgba(15, 23, 42, .55);
+      --bg: #080c17;
+      --bg-glow-1: rgba(129, 140, 248, .28);
+      --bg-glow-2: rgba(52, 211, 153, .18);
+      --grid-line: rgba(148, 163, 184, .035);
+      --surface: rgba(25, 34, 54, .58);
+      --surface-2: rgba(15, 23, 42, .52);
+      --dock: rgba(15, 22, 38, .78);
       --border: rgba(148, 163, 184, .22);
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #818cf8;
+      --accent-soft: rgba(129, 140, 248, .2);
+      --accent-glow: rgba(129, 140, 248, .35);
+      --meter: #34d399;
       --danger: #f43f5e;
-      --success: #34d399;
-      --radius: 16px;
-      --shadow: 0 8px 32px rgba(0, 0, 0, .35);
+      --radius: 20px;
+      --shadow: 0 12px 34px rgba(0, 0, 0, .42);
     }
     html[data-style="cartoon"] {
       --bg: #fff8e7;
+      --bg-glow-1: rgba(250, 204, 21, .28);
+      --bg-glow-2: rgba(56, 189, 248, .2);
+      --grid-line: rgba(30, 41, 59, .04);
       --surface: #ffffff;
-      --surface-2: #fef08a;
+      --surface-2: #fef3c7;
+      --dock: #fffbeb;
       --border: #1e293b;
-      --text: #111827;
-      --muted: #4b5563;
+      --text: #0f172a;
+      --muted: #475569;
       --accent: #f97316;
+      --accent-soft: #ffedd5;
+      --accent-glow: rgba(249, 115, 22, .25);
+      --meter: #16a34a;
       --danger: #ef4444;
-      --success: #22c55e;
-      --radius: 14px;
+      --radius: 16px;
       --shadow: 0 4px 0 #1e293b;
     }
     html.dark[data-style="cartoon"] {
-      --bg: #1e1b2e;
-      --surface: #2a2540;
-      --surface-2: #352f52;
-      --border: #0f0d1a;
+      --bg: #171426;
+      --bg-glow-1: rgba(251, 146, 60, .14);
+      --bg-glow-2: rgba(56, 189, 248, .12);
+      --grid-line: rgba(255, 255, 255, .03);
+      --surface: #241f3b;
+      --surface-2: #30294e;
+      --dock: #1e1932;
+      --border: #0a0814;
       --text: #fefce8;
       --muted: #cbd5e1;
       --accent: #fb923c;
+      --accent-soft: rgba(251, 146, 60, .2);
+      --accent-glow: rgba(251, 146, 60, .32);
+      --meter: #22c55e;
       --danger: #f87171;
-      --success: #4ade80;
-      --radius: 14px;
-      --shadow: 0 4px 0 #0f0d1a;
+      --radius: 16px;
+      --shadow: 0 5px 0 #0a0814;
     }
-    * { box-sizing: border-box; }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; }
     body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 12% 0%, var(--bg-glow-1), transparent 46%),
+        radial-gradient(circle at 92% 85%, var(--bg-glow-2), transparent 48%),
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+      background-attachment: fixed;
       color: var(--text);
-      margin: 0;
-      padding: 1rem;
-      min-height: 100vh;
     }
-    .header {
+
+    .app {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 0 16px 124px;
+    }
+
+    /* Sticky Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      margin: 0 -16px 14px;
+      padding: max(12px, env(safe-area-inset-top)) 16px 12px;
+      background: var(--dock);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-row {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      gap: .75rem;
-      margin-bottom: .75rem;
-      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
     }
-    h2 { margin: 0; font-size: 1.15rem; letter-spacing: -.01em; }
-    .badge {
-      font-size: .75rem;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .logo-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #121724;
+      border: 1px solid rgba(99, 102, 241, .45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, .24);
+    }
+    .brand-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: -.02em;
+      line-height: 1.1;
+    }
+    .status-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: .72rem;
       font-family: ui-monospace, monospace;
-      padding: .25rem .6rem;
-      border-radius: 999px;
-      background: var(--surface);
-      border: 1px solid var(--border);
       color: var(--muted);
+      margin-top: 2px;
     }
-    .badge.ok { color: var(--success); border-color: var(--success); }
-    .row { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; align-items: center; }
-    .card {
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--muted);
+    }
+    .status-line.ok { color: var(--meter); }
+    .status-line.ok .dot {
+      background: var(--meter);
+      box-shadow: 0 0 8px var(--meter);
+      animation: vb-pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes vb-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: .55; transform: scale(.82); }
+    }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      height: 36px;
+      min-width: 36px;
+      padding: 0 10px;
+      border-radius: 11px;
       background: var(--surface);
+      color: var(--text);
       border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: .78rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: transform 110ms ease, border-color 140ms ease;
+    }
+    .icon-btn:active { transform: scale(.94); }
+    .icon-btn.active { border-color: var(--accent); background: var(--accent-soft); }
+
+    /* Collapsible Theme Drawer */
+    .theme-drawer {
+      display: none;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .theme-drawer.open { display: flex; }
+    .chip-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: .75rem;
+      font-weight: 700;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    /* Search Bar */
+    .search-wrap {
+      position: relative;
+      margin-bottom: 12px;
+    }
+    .search-icon {
+      position: absolute;
+      left: 13px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      height: 42px;
+      padding: 0 38px 0 38px;
       border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: .9rem;
+      font-weight: 500;
+      outline: none;
       box-shadow: var(--shadow);
       backdrop-filter: blur(14px);
-      padding: .75rem;
-      margin-bottom: .75rem;
     }
-    html[data-style="cartoon"] .card,
-    html[data-style="cartoon"] button {
-      border-width: 2px;
+    .search-input:focus { border-color: var(--accent); }
+    .search-clear {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      border: none;
+      background: var(--surface-2);
+      color: var(--muted);
+      font-weight: 700;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
     }
-    button {
+    .search-clear.visible { display: flex; }
+
+    /* Horizontal Board Switcher */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 2px 8px;
+      font-size: .7rem;
+      font-family: ui-monospace, monospace;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .boards-rail {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 2px 10px;
+      margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .boards-rail::-webkit-scrollbar { display: none; }
+    .board-pill {
+      flex-shrink: 0;
+      padding: 8px 14px;
+      border-radius: 999px;
       background: var(--surface);
-      color: var(--text);
+      color: var(--muted);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
+      font-size: .84rem;
+      font-weight: 700;
+      cursor: pointer;
       box-shadow: var(--shadow);
-      padding: .55rem .85rem;
-      font-size: .9rem;
-      font-weight: 600;
+      transition: transform 110ms ease, background 140ms ease, color 140ms ease;
+    }
+    .board-pill:active { transform: scale(.95); }
+    .board-pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 6px 18px var(--accent-glow);
+    }
+
+    /* Hardware Sound Pad Grid */
+    .pad-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (min-width: 560px) {
+      .pad-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .pad {
+      position: relative;
+      min-height: 112px;
+      padding: 13px 14px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: stretch;
+      text-align: left;
       cursor: pointer;
       touch-action: manipulation;
-      transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 110ms ease-out;
+      overflow: hidden;
+      transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, box-shadow 140ms ease;
     }
-    button:active { transform: scale(0.96); }
-    html[data-style="cartoon"] button:active { transform: translate(1px, 3px); box-shadow: none; }
+    .pad:active { transform: scale(.96); }
+    .pad.playing {
+      border-color: var(--accent);
+      background: linear-gradient(155deg, var(--accent-soft), var(--surface));
+      box-shadow: 0 0 22px var(--accent-glow), var(--shadow);
+    }
+
+    .pad-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .pad-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pad.playing .pad-icon {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .pad-dur {
+      font-family: ui-monospace, monospace;
+      font-size: .72rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .pad.playing .pad-dur { color: var(--meter); }
+
+    .pad-name {
+      font-size: .96rem;
+      font-weight: 750;
+      line-height: 1.25;
+      margin: 8px 0;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+
+    /* 5-bar CSS Equalizer */
+    .eq {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 14px;
+    }
+    .eq span {
+      width: 3px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--border);
+      transition: height 150ms ease, background 150ms ease;
+    }
+    .pad.playing .eq span {
+      background: var(--meter);
+      animation: vb-eq 520ms ease-in-out infinite alternate;
+    }
+    .pad.playing .eq span:nth-child(2) { animation-delay: 90ms; }
+    .pad.playing .eq span:nth-child(3) { animation-delay: 180ms; }
+    .pad.playing .eq span:nth-child(4) { animation-delay: 60ms; }
+    .pad.playing .eq span:nth-child(5) { animation-delay: 240ms; }
+    @keyframes vb-eq {
+      0% { height: 4px; }
+      100% { height: 14px; }
+    }
+
+    /* Cartoon Overrides */
+    html[data-style="cartoon"] .pad,
+    html[data-style="cartoon"] .board-pill,
+    html[data-style="cartoon"] .icon-btn,
+    html[data-style="cartoon"] .search-input,
+    html[data-style="cartoon"] .dock-inner {
+      border-width: 2px;
+      border-color: var(--border);
+    }
+    html[data-style="cartoon"] .pad:active { transform: translate(0, 4px); box-shadow: none; }
+    html[data-style="cartoon"] .pad:nth-child(5n+1) { background: #38bdf8; color: #0f172a; }
+    html[data-style="cartoon"] .pad:nth-child(5n+2) { background: #f472b6; color: #0f172a; }
+    html[data-style="cartoon"] .pad:nth-child(5n+3) { background: #facc15; color: #0f172a; }
+    html[data-style="cartoon"] .pad:nth-child(5n+4) { background: #4ade80; color: #0f172a; }
+    html[data-style="cartoon"] .pad:nth-child(5n+5) { background: #a78bfa; color: #0f172a; }
+    html[data-style="cartoon"] .pad .pad-dur { color: rgba(15, 23, 42, .72); }
+    html[data-style="cartoon"] .pad .pad-icon { background: rgba(15, 23, 42, .12); color: #0f172a; }
+    html[data-style="cartoon"] .pad .eq span { background: rgba(15, 23, 42, .25); }
+    html[data-style="cartoon"] .pad.playing .eq span { background: #0f172a; }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      padding: 36px 20px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      text-align: center;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+
+    /* Thumb-Friendly Sticky Bottom Dock */
+    .dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+      background: var(--dock);
+      backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border);
+    }
+    .dock-inner {
+      max-width: 720px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .vol-box {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 12px;
+      min-width: 0;
+    }
+    .vol-pct {
+      font-family: ui-monospace, monospace;
+      font-size: .76rem;
+      font-weight: 700;
+      color: var(--muted);
+      min-width: 38px;
+      text-align: right;
+    }
+    input[type="range"] {
+      flex: 1;
+      min-width: 60px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .stop-btn {
+      flex-shrink: 0;
+      height: 44px;
+      padding: 0 16px;
+      border-radius: 14px;
+      border: 1px solid var(--danger);
+      background: var(--danger);
+      color: #ffffff;
+      font-size: .84rem;
+      font-weight: 800;
+      letter-spacing: .02em;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(239, 68, 68, .32);
+      transition: transform 100ms ease;
+    }
+    .stop-btn:active { transform: scale(.94); }
+
     .ps-ripple {
       position: fixed;
-      width: 40px;
-      height: 40px;
-      margin: -20px 0 0 -20px;
+      width: 44px;
+      height: 44px;
+      margin: -22px 0 0 -22px;
       border-radius: 999px;
       pointer-events: none;
       z-index: 999;
       border: 2px solid var(--accent);
-      opacity: .6;
-      transform: scale(.2);
-      animation: ps-tap 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      opacity: .55;
+      transform: scale(.25);
+      animation: ps-tap 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     @keyframes ps-tap {
-      0% { transform: scale(.2); opacity: .6; }
+      0% { transform: scale(.25); opacity: .55; }
       100% { transform: scale(2); opacity: 0; }
     }
-    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-    button.chip { font-size: .78rem; padding: .35rem .65rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: .65rem; }
-    .tile {
-      min-height: 76px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: .85rem .65rem;
-      text-align: center;
-      word-break: break-word;
-    }
-    html[data-style="cartoon"] .tile:nth-child(5n+1) { background: #38bdf8; color: #0f172a; }
-    html[data-style="cartoon"] .tile:nth-child(5n+2) { background: #f472b6; color: #0f172a; }
-    html[data-style="cartoon"] .tile:nth-child(5n+3) { background: #facc15; color: #0f172a; }
-    html[data-style="cartoon"] .tile:nth-child(5n+4) { background: #4ade80; color: #0f172a; }
-    html[data-style="cartoon"] .tile:nth-child(5n+5) { background: #a78bfa; color: #0f172a; }
-    .vol-wrap { display: flex; align-items: center; gap: .5rem; flex: 1; min-width: 170px; font-size: .85rem; }
-    input[type="range"] { flex: 1; accent-color: var(--accent); }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div>
-      <h2>VaniBox</h2>
-      <span id="status" class="badge">Connecting...</span>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="brand">
+          <div class="logo-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M5 10V14M9 7V17M13 5V19M17 8V16M21 11V13" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">VaniBox Remote</div>
+            <div id="status" class="status-line">
+              <span class="dot"></span>
+              <span id="statusText">Connecting...</span>
+            </div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="icon-btn" onclick="refresh()" title="Refresh boards">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </button>
+          <button type="button" id="themeToggleBtn" class="icon-btn" onclick="toggleThemeDrawer()">
+            Theme
+          </button>
+        </div>
+      </div>
+
+      <div id="themeDrawer" class="theme-drawer">
+        <div class="chip-group">
+          <button type="button" class="chip" data-style-opt="signal" onclick="setStyle('signal')">Signal</button>
+          <button type="button" class="chip" data-style-opt="glass" onclick="setStyle('glass')">Glass</button>
+          <button type="button" class="chip" data-style-opt="cartoon" onclick="setStyle('cartoon')">Cartoon</button>
+        </div>
+        <button type="button" id="modeBtn" class="chip" onclick="toggleMode()">Dark</button>
+      </div>
+    </header>
+
+    <div class="search-wrap">
+      <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+      </svg>
+      <input id="searchInput" class="search-input" type="search" placeholder="Search sounds..." autocomplete="off" />
+      <button type="button" id="searchClear" class="search-clear" aria-label="Clear search">&times;</button>
     </div>
-    <div class="row" style="margin-bottom:0">
-      <button class="chip" onclick="setStyle('signal')">Signal</button>
-      <button class="chip" onclick="setStyle('glass')">Glass</button>
-      <button class="chip" onclick="setStyle('cartoon')">Cartoon</button>
-      <button id="modeBtn" class="chip" onclick="toggleMode()">Dark</button>
+
+    <div class="section-head">
+      <span>Boards</span>
+      <span id="padCount">0 pads</span>
     </div>
+    <div id="boards" class="boards-rail"></div>
+
+    <div id="sounds" class="pad-grid"></div>
   </div>
 
-  <div class="card row">
-    <button class="danger" onclick="sendCmd({cmd:'stop_all'})">STOP ALL</button>
-    <label class="vol-wrap">Vol <input id="vol" type="range" min="0" max="1.5" step="0.05" value="1" onchange="sendCmd({cmd:'set_volume',volume:parseFloat(this.value)})" /></label>
-  </div>
-
-  <div id="boards" class="row"></div>
-  <div id="sounds" class="grid"></div>
+  <footer class="dock">
+    <div class="dock-inner">
+      <div class="vol-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted);flex-shrink:0">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+        </svg>
+        <input id="vol" type="range" min="0" max="2" step="0.05" value="1" />
+        <span id="volPct" class="vol-pct">100%</span>
+      </div>
+      <button type="button" class="stop-btn" onclick="stopAllPads()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="4" y="4" width="16" height="16" rx="3"/>
+        </svg>
+        STOP ALL
+      </button>
+    </div>
+  </footer>
 
   <script>
     const root = document.documentElement;
@@ -739,91 +1181,206 @@ const MOBILE_REMOTE_HTML: &str = r#"<!doctype html>
       const m = localStorage.getItem('ps_remote_mode') || 'dark';
       root.setAttribute('data-style', s);
       root.classList.toggle('dark', m === 'dark');
-      document.getElementById('modeBtn').textContent = m === 'dark' ? 'Dark' : 'Bright';
+      document.getElementById('modeBtn').textContent = m === 'dark' ? 'Dark Mode' : 'Bright Mode';
+      document.querySelectorAll('[data-style-opt]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-style-opt') === s);
+      });
     }
     function setStyle(s) { localStorage.setItem('ps_remote_style', s); applyTheme(); }
     function toggleMode() {
       const next = root.classList.contains('dark') ? 'light' : 'dark';
       localStorage.setItem('ps_remote_mode', next);
       applyTheme();
-    window.addEventListener('pointerdown', (e) => {
-      const r = document.createElement('span');
-      r.className = 'ps-ripple';
-      r.style.left = e.clientX + 'px';
-      r.style.top = e.clientY + 'px';
-      document.body.appendChild(r);
-      setTimeout(() => r.remove(), 400);
-    }, { passive: true });
+    }
+    function toggleThemeDrawer() {
+      const drawer = document.getElementById('themeDrawer');
+      const btn = document.getElementById('themeToggleBtn');
+      const open = drawer.classList.toggle('open');
+      btn.classList.toggle('active', open);
     }
     applyTheme();
+
     window.addEventListener('pointerdown', (e) => {
       const r = document.createElement('span');
       r.className = 'ps-ripple';
       r.style.left = e.clientX + 'px';
       r.style.top = e.clientY + 'px';
       document.body.appendChild(r);
-      setTimeout(() => r.remove(), 400);
+      setTimeout(() => r.remove(), 380);
     }, { passive: true });
+
+    const volInput = document.getElementById('vol');
+    const volPct = document.getElementById('volPct');
+    volInput.addEventListener('input', () => {
+      volPct.textContent = Math.round(parseFloat(volInput.value) * 100) + '%';
+    });
+    volInput.addEventListener('change', () => {
+      sendCmd({ cmd: 'set_volume', volume: parseFloat(volInput.value) });
+    });
+
+    const searchInput = document.getElementById('searchInput');
+    const searchClear = document.getElementById('searchClear');
+    let lastState = { boards: [], active_board_id: null, sounds: [] };
+    const playingTimers = new Map();
+
+    searchInput.addEventListener('input', () => {
+      searchClear.classList.toggle('visible', searchInput.value.length > 0);
+      renderSounds();
+    });
+    searchClear.addEventListener('click', () => {
+      searchInput.value = '';
+      searchClear.classList.remove('visible');
+      renderSounds();
+    });
+
+    function fmtDur(ms) {
+      if (!ms || ms <= 0) return '0:01';
+      const sec = Math.max(1, Math.round(ms / 1000));
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return m + ':' + String(s).padStart(2, '0');
+    }
+
+    function markPlaying(id, durationMs, el) {
+      if (playingTimers.has(id)) clearTimeout(playingTimers.get(id));
+      el.classList.add('playing');
+      const holdMs = Math.max(900, Math.min(durationMs || 1500, 15000));
+      const t = setTimeout(() => {
+        el.classList.remove('playing');
+        playingTimers.delete(id);
+      }, holdMs);
+      playingTimers.set(id, t);
+    }
+
+    function stopAllPads() {
+      if (navigator.vibrate) navigator.vibrate(18);
+      playingTimers.forEach((t) => clearTimeout(t));
+      playingTimers.clear();
+      document.querySelectorAll('.pad.playing').forEach((p) => p.classList.remove('playing'));
+      sendCmd({ cmd: 'stop_all' });
+    }
+
+    function renderBoards() {
+      const bDiv = document.getElementById('boards');
+      bDiv.innerHTML = '';
+      (lastState.boards || []).forEach((b) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'board-pill' + (b.id === lastState.active_board_id ? ' active' : '');
+        btn.textContent = b.name;
+        btn.onclick = async () => {
+          if (navigator.vibrate) navigator.vibrate(10);
+          await sendCmd({ cmd: 'select_board', board_id: b.id });
+          await refresh();
+        };
+        bDiv.appendChild(btn);
+      });
+    }
+
+    function renderSounds() {
+      const sDiv = document.getElementById('sounds');
+      const countEl = document.getElementById('padCount');
+      const q = (searchInput.value || '').trim().toLowerCase();
+      const all = lastState.sounds || [];
+      const list = q ? all.filter((s) => (s.name || '').toLowerCase().includes(q)) : all;
+      countEl.textContent = list.length + (list.length === 1 ? ' pad' : ' pads');
+      sDiv.innerHTML = '';
+
+      if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = q
+          ? 'No sounds matching "' + searchInput.value.trim() + '".'
+          : 'This board has no sounds yet.';
+        sDiv.appendChild(empty);
+        return;
+      }
+
+      list.forEach((s) => {
+        const pad = document.createElement('button');
+        pad.type = 'button';
+        pad.className = 'pad' + (playingTimers.has(s.id) ? ' playing' : '');
+
+        const top = document.createElement('div');
+        top.className = 'pad-top';
+        top.innerHTML =
+          '<span class="pad-icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>' +
+          '<span class="pad-dur">' + fmtDur(s.duration_ms) + '</span>';
+
+        const name = document.createElement('div');
+        name.className = 'pad-name';
+        name.textContent = s.name;
+
+        const eq = document.createElement('div');
+        eq.className = 'eq';
+        eq.innerHTML = '<span></span><span></span><span></span><span></span><span></span>';
+
+        pad.appendChild(top);
+        pad.appendChild(name);
+        pad.appendChild(eq);
+        pad.onclick = () => {
+          if (navigator.vibrate) navigator.vibrate(12);
+          markPlaying(s.id, s.duration_ms, pad);
+          sendCmd({ cmd: 'play_sound', sound_id: s.id });
+        };
+        sDiv.appendChild(pad);
+      });
+    }
 
     let session = localStorage.getItem('ps_session') || '';
     const params = new URLSearchParams(location.search);
     const pairToken = params.get('token');
     async function init() {
       if (pairToken) {
-        const res = await fetch('/api/pair', {
-          method:'POST',
-          headers:{'Content-Type':'application/json'},
-          body: JSON.stringify({ token: pairToken, device_name: navigator.userAgent.slice(0,40) })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          session = data.session_token;
-          localStorage.setItem('ps_session', session);
-        }
+        try {
+          const res = await fetch('/api/pair', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: pairToken, device_name: navigator.userAgent.slice(0, 40) })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            session = data.session_token;
+            localStorage.setItem('ps_session', session);
+            if (window.history && history.replaceState) {
+              history.replaceState(null, '', '/');
+            }
+          }
+        } catch (_) {}
       }
       await refresh();
     }
     async function refresh() {
       const stEl = document.getElementById('status');
-      const res = await fetch('/api/state', { headers: { 'Authorization': 'Bearer ' + session } });
-      if (!res.ok) {
-        stEl.textContent = 'Not paired or access revoked.';
-        stEl.className = 'badge';
-        return;
+      const stTxt = document.getElementById('statusText');
+      try {
+        const res = await fetch('/api/state', { headers: { 'Authorization': 'Bearer ' + session } });
+        if (!res.ok) {
+          stTxt.textContent = 'Not paired — rescan QR';
+          stEl.className = 'status-line';
+          return;
+        }
+        stTxt.textContent = 'LAN Connected';
+        stEl.className = 'status-line ok';
+        lastState = await res.json();
+        renderBoards();
+        renderSounds();
+      } catch (_) {
+        stTxt.textContent = 'Connection lost';
+        stEl.className = 'status-line';
       }
-      stEl.textContent = 'Connected';
-      stEl.className = 'badge ok';
-      const data = await res.json();
-      const bDiv = document.getElementById('boards');
-      bDiv.innerHTML = '';
-      data.boards.forEach(b => {
-        const btn = document.createElement('button');
-        btn.textContent = b.name;
-        if (b.id === data.active_board_id) btn.className = 'primary';
-        btn.onclick = async () => { await sendCmd({cmd:'select_board', board_id: b.id}); await refresh(); };
-        bDiv.appendChild(btn);
-      });
-      const sDiv = document.getElementById('sounds');
-      sDiv.innerHTML = '';
-      data.sounds.forEach(s => {
-        const tile = document.createElement('button');
-        tile.className = 'tile';
-        tile.textContent = s.name;
-        tile.onclick = () => sendCmd({cmd:'play_sound', sound_id: s.id});
-        sDiv.appendChild(tile);
-      });
     }
     async function sendCmd(c) {
       await fetch('/api/command', {
-        method:'POST',
-        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + session },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session },
         body: JSON.stringify(c)
       });
     }
     init();
   </script>
 </body>
-</html>"#;
+</html>"##;
 
 #[cfg(test)]
 mod tests {

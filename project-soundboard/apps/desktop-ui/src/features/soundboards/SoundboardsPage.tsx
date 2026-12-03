@@ -389,7 +389,7 @@ export function SoundboardsPage() {
             <input
               type="range"
               min={0}
-              max={1.5}
+              max={2}
               step={0.05}
               value={masterVol}
               onChange={(e) => {
